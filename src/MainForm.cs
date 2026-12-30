@@ -157,7 +157,7 @@ partial class Program
             _diagRow = Table(40, 100, -170);
             _diagRow.DrawBorder = true;
             _diagRow.Margin = new Padding(S(20), S(4), S(20), 0);
-            _diagRow.Padding = new Padding(S(4), 0, 0, 0);
+            _diagRow.Padding = new Padding(S(4), 0, S(4), 0);
             _diag = Text_(_small, ThemeManager.Palette.Text);
             _fix = Button_(ButtonGlyph.None, () => { if (_fixAction != null) _fixAction(); });
             _fix.FlatStyle = FlatStyle.Flat;
@@ -338,7 +338,9 @@ partial class Program
             if (_fixAction == null) return;
             _fix.FlatStyle = FlatStyle.Flat;
             _fix.FlatAppearance.BorderSize = 0;
+            _fix.UseVisualStyleBackColor = false;
             _fix.TabStop = false;
+            _fix.SuppressHoverSpotlight = true;
             if (string.Equals(_fix.Text, T("Check again", "افحص تاني"), StringComparison.Ordinal))
                 _fix.ApplySoftDangerStyle();
             else if (ThemeManager.Current == AppTheme.Light)
@@ -563,12 +565,12 @@ partial class Program
             ThemeTransitionOverlay transition = null;
             try
             {
-                Point screenOrigin = _themeButton.PointToScreen(
+                Point overlayScreenOrigin = PointToScreen(Point.Empty);
+                Point buttonScreenOrigin = _themeButton.PointToScreen(
                     new Point(_themeButton.Width / 2, _themeButton.Height / 2));
-                Point origin = PointToClient(screenOrigin);
+                Point origin = PointToClient(buttonScreenOrigin);
                 transition = new ThemeTransitionOverlay(source, origin);
-                transition.SetBounds(0, 0, ClientSize.Width, ClientSize.Height);
-                transition.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+                transition.SetBounds(overlayScreenOrigin.X, overlayScreenOrigin.Y, ClientSize.Width, ClientSize.Height);
                 transition.Completed += (s, e) => FinishThemeTransition((ThemeTransitionOverlay)s);
                 transition.Failed += ex =>
                 {
@@ -576,9 +578,13 @@ partial class Program
                     FinishThemeTransition(transition);
                 };
                 _themeTransition = transition;
-                Controls.Add(transition);
-                transition.BringToFront();
+                transition.Owner = this;
+                IntPtr transitionHandle = transition.Handle;
+                if (transitionHandle == IntPtr.Zero)
+                    throw new InvalidOperationException("The theme transition overlay window could not be created.");
                 transition.Start();
+                transition.Show();
+                transition.BringToFront();
             }
             catch (ArgumentException ex)
             {
@@ -626,7 +632,7 @@ partial class Program
             transition.Hide();
             try
             {
-                if (transition.Parent != null) transition.Parent.Controls.Remove(transition);
+                transition.Owner = null;
             }
             finally
             {

@@ -516,11 +516,12 @@ class ModernButton : Button
     }
 }
 
-class ThemeTransitionOverlay : Control
+class ThemeTransitionOverlay : Form
 {
     private const int DurationMs = 400;
     private const float FeatherWidth = 12f;
     private const int WsExLayered = 0x00080000;
+    private const int WsExNoActivate = 0x08000000;
     private const uint UlwAlpha = 0x00000002;
     private const byte AcSrcAlpha = 0x01;
     private readonly Bitmap _source;
@@ -549,6 +550,11 @@ class ThemeTransitionOverlay : Control
         _layerPixels = new byte[_sourcePixels.Length];
         TabStop = false;
         Margin = Padding.Empty;
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        ShowIcon = false;
+        StartPosition = FormStartPosition.Manual;
+        ControlBox = false;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
             ControlStyles.ResizeRedraw, true);
         SetStyle(ControlStyles.Selectable, false);
@@ -579,9 +585,14 @@ class ThemeTransitionOverlay : Control
         get
         {
             CreateParams parameters = base.CreateParams;
-            parameters.ExStyle |= WsExLayered;
+            parameters.ExStyle |= WsExLayered | WsExNoActivate;
             return parameters;
         }
+    }
+
+    protected override bool ShowWithoutActivation
+    {
+        get { return true; }
     }
 
     public void Start()
@@ -692,8 +703,11 @@ class ThemeTransitionOverlay : Control
 
     private void UpdateLayeredWindowSurface()
     {
-        // Keep the child window at the parent's client origin.
-        NativePoint destination = new NativePoint();
+        if (Owner == null || Owner.IsDisposed)
+            throw new InvalidOperationException("The theme transition overlay has no owner window.");
+
+        Point screen = Owner.PointToScreen(Point.Empty);
+        NativePoint destination = new NativePoint { X = screen.X, Y = screen.Y };
         NativePoint source = new NativePoint();
         NativeSize size = new NativeSize { Width = _width, Height = _height };
         BlendFunction blend = new BlendFunction
@@ -728,6 +742,11 @@ class ThemeTransitionOverlay : Control
         if (m.Msg == 0x0084)
         {
             m.Result = new IntPtr(-1);
+            return;
+        }
+        if (m.Msg == 0x0021)
+        {
+            m.Result = new IntPtr(3);
             return;
         }
         base.WndProc(ref m);
