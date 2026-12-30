@@ -73,6 +73,7 @@ class ModernButton : Button
 {
     public bool IsPrimary;
     public bool IsDanger;
+    public bool IsTab;
     public Color NormalFill;
     public Color HoverFill;
     public Color PressFill;
@@ -82,6 +83,8 @@ class ModernButton : Button
 
     private bool _hovered;
     private bool _pressed;
+    private Point _mousePos = new Point(-200, -200);
+    private long _lastSpotlightUpdate;
 
     public ModernButton()
     {
@@ -129,7 +132,7 @@ class ModernButton : Button
             NormalFill = palette.DangerFill;
             HoverFill = palette.DangerHover;
             PressFill = palette.DangerHover;
-            BorderColor = palette.DangerBorder;
+            BorderColor = palette.DangerButtonBorder;
             ForeColor = palette.DangerText;
         }
         else
@@ -138,21 +141,32 @@ class ModernButton : Button
             HoverFill = palette.ButtonHover;
             PressFill = palette.ButtonPressed;
             BorderColor = palette.ButtonBorder;
-            ForeColor = palette.Text;
+            ForeColor = IsTab ? palette.TabText : palette.Text;
         }
         Invalidate();
+    }
+
+    private void UpdateSpotlight(Point location)
+    {
+        _mousePos = location;
+        long now = Stopwatch.GetTimestamp();
+        if (_lastSpotlightUpdate == 0 || now - _lastSpotlightUpdate >= Stopwatch.Frequency / 60)
+        {
+            _lastSpotlightUpdate = now;
+            Invalidate();
+        }
     }
 
     protected override void OnMouseEnter(EventArgs e)
     {
         _hovered = true;
-        Invalidate();
+        UpdateSpotlight(PointToClient(Cursor.Position));
         base.OnMouseEnter(e);
     }
 
     protected override void OnMouseMove(MouseEventArgs mevent)
     {
-        if (_hovered) Invalidate();
+        if (_hovered) UpdateSpotlight(mevent.Location);
         base.OnMouseMove(mevent);
     }
 
@@ -160,6 +174,8 @@ class ModernButton : Button
     {
         _hovered = false;
         _pressed = false;
+        _mousePos = new Point(-200, -200);
+        _lastSpotlightUpdate = 0;
         Invalidate();
         base.OnMouseLeave(e);
     }
@@ -169,7 +185,7 @@ class ModernButton : Button
         if (mevent.Button == MouseButtons.Left)
         {
             _pressed = true;
-            Invalidate();
+            UpdateSpotlight(mevent.Location);
         }
         base.OnMouseDown(mevent);
     }
@@ -364,7 +380,25 @@ class ModernButton : Button
         using (Pen pen = new Pen(border, 1f))
         {
             g.FillPath(brush, path);
+            if (_hovered && Enabled)
+            {
+                Color spotlight = IsPrimary
+                    ? Color.FromArgb(_pressed ? 52 : 36, palette.PrimaryText)
+                    : IsDanger
+                        ? Color.FromArgb(_pressed ? 52 : 34, palette.DangerIndicator)
+                        : Color.FromArgb(_pressed ? 42 : 26, palette.Spotlight);
+                SpotlightRenderer.DrawFill(g, path, rect, _mousePos, spotlight);
+            }
             g.DrawPath(pen, path);
+            if (_hovered && Enabled)
+            {
+                Color borderSpotlight = IsPrimary
+                    ? Color.FromArgb(175, palette.PrimaryText)
+                    : IsDanger
+                        ? Color.FromArgb(185, palette.DangerIndicator)
+                        : Color.FromArgb(165, palette.Spotlight);
+                SpotlightRenderer.DrawBorder(g, path, rect, _mousePos, borderSpotlight, CornerRadius);
+            }
         }
 
         Rectangle textRect = new Rectangle(0, rect.Y, Width, rect.Height);
@@ -389,10 +423,116 @@ class ModernButton : Button
     }
 }
 
+static class SpotlightRenderer
+{
+    public static void DrawFill(Graphics graphics, GraphicsPath clipPath, Rectangle bounds, Point location, Color color)
+    {
+        int radius = Math.Max(bounds.Width, bounds.Height) / 2 + 18;
+        Rectangle glowBounds = new Rectangle(location.X - radius, location.Y - radius, radius * 2, radius * 2);
+        GraphicsState state = graphics.Save();
+        try
+        {
+            graphics.SetClip(clipPath, CombineMode.Intersect);
+            using (GraphicsPath glowPath = new GraphicsPath())
+            {
+                glowPath.AddEllipse(glowBounds);
+                using (PathGradientBrush brush = new PathGradientBrush(glowPath))
+                {
+                    brush.CenterColor = color;
+                    brush.SurroundColors = new[] { Color.FromArgb(0, color) };
+                    graphics.FillPath(brush, glowPath);
+                }
+            }
+        }
+        finally
+        {
+            graphics.Restore(state);
+        }
+    }
+
+    public static void DrawBorder(Graphics graphics, GraphicsPath clipPath, Rectangle bounds, Point location, Color color, int cornerRadius)
+    {
+        Rectangle innerBounds = Rectangle.Inflate(bounds, -2, -2);
+        if (innerBounds.Width <= 0 || innerBounds.Height <= 0) return;
+
+        int radius = Math.Max(bounds.Width, bounds.Height) / 2 + 18;
+        Rectangle glowBounds = new Rectangle(location.X - radius, location.Y - radius, radius * 2, radius * 2);
+        GraphicsState state = graphics.Save();
+        try
+        {
+            graphics.SetClip(clipPath, CombineMode.Intersect);
+            using (GraphicsPath innerPath = Program.CreateRoundedPath(innerBounds, Math.Max(1, cornerRadius - 2)))
+            {
+                graphics.SetClip(innerPath, CombineMode.Exclude);
+                using (GraphicsPath glowPath = new GraphicsPath())
+                {
+                    glowPath.AddEllipse(glowBounds);
+                    using (PathGradientBrush brush = new PathGradientBrush(glowPath))
+                    {
+                        brush.CenterColor = color;
+                        brush.SurroundColors = new[] { Color.FromArgb(0, color) };
+                        graphics.FillPath(brush, glowPath);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            graphics.Restore(state);
+        }
+    }
+}
+
 // ListBox that reports every scroll, so a custom scrollbar can follow it.
 class PrinterList : ListBox
 {
     public event EventHandler Scrolled;
+    private int _hoveredIndex = -1;
+    private long _lastSpotlightUpdate;
+
+    public PrinterList()
+    {
+        DoubleBuffered = true;
+    }
+
+    public int HoveredIndex { get { return _hoveredIndex; } }
+    public Point SpotlightLocation { get; private set; }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        int index = IndexFromPoint(e.Location);
+        if (index != _hoveredIndex)
+        {
+            InvalidateHoveredItem(_hoveredIndex);
+            _hoveredIndex = index;
+            InvalidateHoveredItem(_hoveredIndex);
+            _lastSpotlightUpdate = Stopwatch.GetTimestamp();
+        }
+
+        SpotlightLocation = e.Location;
+        long now = Stopwatch.GetTimestamp();
+        if (_hoveredIndex >= 0 && (_lastSpotlightUpdate == 0 ||
+            now - _lastSpotlightUpdate >= Stopwatch.Frequency / 60))
+        {
+            _lastSpotlightUpdate = now;
+            InvalidateHoveredItem(_hoveredIndex);
+        }
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        base.OnMouseLeave(e);
+        InvalidateHoveredItem(_hoveredIndex);
+        _hoveredIndex = -1;
+        _lastSpotlightUpdate = 0;
+    }
+
+    private void InvalidateHoveredItem(int index)
+    {
+        if (index >= 0 && index < Items.Count)
+            Invalidate(GetItemRectangle(index));
+    }
 
     protected override void WndProc(ref Message m)
     {

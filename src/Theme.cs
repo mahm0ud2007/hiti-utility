@@ -22,6 +22,8 @@ sealed class ThemePalette
     public Color Text;
     public Color Title;
     public Color Muted;
+    public Color TabText;
+    public Color Spotlight;
     public Color DisabledFill;
     public Color DisabledBorder;
     public Color DisabledText;
@@ -31,6 +33,7 @@ sealed class ThemePalette
     public Color DangerFill;
     public Color OfflineFill;
     public Color DangerBorder;
+    public Color DangerButtonBorder;
     public Color DangerHover;
     public Color DangerText;
     public Color DangerIndicator;
@@ -50,27 +53,30 @@ static class ThemeManager
 {
     private static readonly ThemePalette Light = new ThemePalette
     {
-        Window = ColorTranslator.FromHtml("#F3F4F6"),
+        Window = ColorTranslator.FromHtml("#EEF1F5"),
         Surface = ColorTranslator.FromHtml("#FFFFFF"),
-        Border = ColorTranslator.FromHtml("#E5E7EB"),
+        Border = ColorTranslator.FromHtml("#CBD5E1"),
         Button = ColorTranslator.FromHtml("#FFFFFF"),
-        ButtonBorder = ColorTranslator.FromHtml("#D1D5DB"),
-        ButtonHover = ColorTranslator.FromHtml("#F9FAFB"),
-        ButtonPressed = ColorTranslator.FromHtml("#E5E7EB"),
-        Text = ColorTranslator.FromHtml("#1F2937"),
-        Title = ColorTranslator.FromHtml("#111827"),
-        Muted = ColorTranslator.FromHtml("#6B7280"),
-        DisabledFill = ColorTranslator.FromHtml("#F3F4F6"),
-        DisabledBorder = ColorTranslator.FromHtml("#E5E7EB"),
-        DisabledText = ColorTranslator.FromHtml("#9CA3AF"),
+        ButtonBorder = ColorTranslator.FromHtml("#CBD5E1"),
+        ButtonHover = ColorTranslator.FromHtml("#F8FAFC"),
+        ButtonPressed = ColorTranslator.FromHtml("#E2E8F0"),
+        Text = ColorTranslator.FromHtml("#0F172A"),
+        Title = ColorTranslator.FromHtml("#0F172A"),
+        Muted = ColorTranslator.FromHtml("#475569"),
+        TabText = ColorTranslator.FromHtml("#334155"),
+        Spotlight = ColorTranslator.FromHtml("#2563EB"),
+        DisabledFill = ColorTranslator.FromHtml("#E2E8F0"),
+        DisabledBorder = ColorTranslator.FromHtml("#E2E8F0"),
+        DisabledText = ColorTranslator.FromHtml("#94A3B8"),
         Primary = ColorTranslator.FromHtml("#2563EB"),
         PrimaryHover = ColorTranslator.FromHtml("#1D4ED8"),
         PrimaryText = Color.White,
         DangerFill = ColorTranslator.FromHtml("#FEF2F2"),
         OfflineFill = ColorTranslator.FromHtml("#FEE2E2"),
-        DangerBorder = ColorTranslator.FromHtml("#FECACA"),
+        DangerBorder = ColorTranslator.FromHtml("#FCA5A5"),
+        DangerButtonBorder = ColorTranslator.FromHtml("#991B1B"),
         DangerHover = ColorTranslator.FromHtml("#FEE2E2"),
-        DangerText = ColorTranslator.FromHtml("#991B1B"),
+        DangerText = ColorTranslator.FromHtml("#B91C1C"),
         DangerIndicator = ColorTranslator.FromHtml("#DC2626"),
         WarningFill = ColorTranslator.FromHtml("#FFFBEB"),
         WarningText = ColorTranslator.FromHtml("#92400E"),
@@ -96,6 +102,8 @@ static class ThemeManager
         Text = ColorTranslator.FromHtml("#E5E7EB"),
         Title = ColorTranslator.FromHtml("#F3F4F6"),
         Muted = ColorTranslator.FromHtml("#9CA3AF"),
+        TabText = ColorTranslator.FromHtml("#E5E7EB"),
+        Spotlight = ColorTranslator.FromHtml("#60A5FA"),
         DisabledFill = ColorTranslator.FromHtml("#1E2128"),
         DisabledBorder = ColorTranslator.FromHtml("#2A2E37"),
         DisabledText = ColorTranslator.FromHtml("#6B7280"),
@@ -105,6 +113,7 @@ static class ThemeManager
         DangerFill = ColorTranslator.FromHtml("#3A1D22"),
         OfflineFill = ColorTranslator.FromHtml("#451A1A"),
         DangerBorder = ColorTranslator.FromHtml("#7F1D1D"),
+        DangerButtonBorder = ColorTranslator.FromHtml("#7F1D1D"),
         DangerHover = ColorTranslator.FromHtml("#4A2229"),
         DangerText = ColorTranslator.FromHtml("#FCA5A5"),
         DangerIndicator = ColorTranslator.FromHtml("#F87171"),
@@ -177,6 +186,7 @@ static class ThemeManager
 class ThemeSurfacePanel : Panel
 {
     public bool BottomBorderOnly;
+    public bool Elevated;
 
     public ThemeSurfacePanel()
     {
@@ -188,6 +198,14 @@ class ThemeSurfacePanel : Panel
     {
         base.OnPaint(e);
         if (Width <= 0 || Height <= 0) return;
+
+        if (Elevated && ThemeManager.Current == AppTheme.Light && Height >= 4)
+        {
+            Rectangle shadowBounds = new Rectangle(1, Height - 4, Math.Max(1, Width - 2), 3);
+            using (LinearGradientBrush shadow = new LinearGradientBrush(shadowBounds,
+                Color.FromArgb(0, 15, 23, 42), Color.FromArgb(18, 15, 23, 42), LinearGradientMode.Vertical))
+                e.Graphics.FillRectangle(shadow, shadowBounds);
+        }
 
         using (Pen pen = new Pen(ThemeManager.Palette.Border))
         {
@@ -205,6 +223,7 @@ class ThemeSurfacePanel : Panel
 class ThemeTableLayoutPanel : TableLayoutPanel
 {
     public bool DrawBorder;
+    public Color BorderColor;
 
     public ThemeTableLayoutPanel()
     {
@@ -216,7 +235,8 @@ class ThemeTableLayoutPanel : TableLayoutPanel
     {
         base.OnPaint(e);
         if (!DrawBorder || Width <= 0 || Height <= 0) return;
-        using (Pen pen = new Pen(ThemeManager.Palette.Border))
+        Color color = BorderColor.IsEmpty ? ThemeManager.Palette.Border : BorderColor;
+        using (Pen pen = new Pen(color))
             e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
     }
 }

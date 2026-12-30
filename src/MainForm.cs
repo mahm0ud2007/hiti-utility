@@ -118,7 +118,7 @@ partial class Program
             _lang = Button_(ButtonGlyph.None, ToggleLanguage);
             _titleRow.Controls.AddRange(new Control[] { _title, _about, _refresh, _themeButton, _lang });
 
-            _listCard = new ThemeSurfacePanel { Dock = DockStyle.Top, Margin = new Padding(S(20), S(4), S(20), 0), Padding = new Padding(S(8)) };
+            _listCard = new ThemeSurfacePanel { Dock = DockStyle.Top, Margin = new Padding(S(20), S(4), S(20), 0), Padding = new Padding(S(8)), Elevated = true };
             _list = new PrinterList { DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = S(RowHeight), BorderStyle = BorderStyle.None, IntegralHeight = false };
             _list.DrawItem += DrawPrinter;
             _list.SelectedIndexChanged += (s, e) => Sync();
@@ -153,6 +153,8 @@ partial class Program
             tabs.Padding = new Padding(S(16), S(6), S(16), 0);
             _tabPrinter = Button_(ButtonGlyph.None, () => ShowPage(false));
             _tabSetup = Button_(ButtonGlyph.None, () => ShowPage(true));
+            _tabPrinter.IsTab = true;
+            _tabSetup.IsTab = true;
             tabs.Controls.AddRange(new Control[] { _tabPrinter, _tabSetup });
 
             _open = Button_(ButtonGlyph.Settings, () => { OpenPreferences(Selected); });
@@ -300,6 +302,7 @@ partial class Program
             bool warn = !bad && (HasUnknownDiagnostic(p) || (p.JobCount.HasValue && p.JobCount.Value > 0));
             ThemePalette palette = ThemeManager.Palette;
             _diagRow.BackColor = bad ? palette.DangerFill : warn ? palette.WarningFill : palette.SuccessFill;
+            _diagRow.BorderColor = bad ? palette.DangerBorder : Color.Empty;
             _diag.ForeColor = bad ? palette.DangerText : warn ? palette.WarningText : palette.SuccessText;
             _list.Invalidate();
         }
@@ -308,11 +311,19 @@ partial class Program
         {
             _fix.Text = text;
             _fixAction = action;
-            if (string.Equals(text, T("Check again", "افحص تاني"), StringComparison.Ordinal))
+            StyleFixButton();
+            _fix.Invalidate();
+        }
+
+        void StyleFixButton()
+        {
+            if (_fixAction == null) return;
+            if (string.Equals(_fix.Text, T("Check again", "افحص تاني"), StringComparison.Ordinal))
                 _fix.ApplySoftDangerStyle();
+            else if (ThemeManager.Current == AppTheme.Light)
+                _fix.ApplyNormalStyle();
             else
                 _fix.ApplyPrimaryStyle();
-            _fix.Invalidate();
         }
 
         void CancelJobs() { if (Selected != null) { CancelAllJobs(Selected); Reload(); } }
@@ -330,6 +341,17 @@ partial class Program
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var back = new SolidBrush(selected ? palette.Selection : palette.Surface)) g.FillRectangle(back, e.Bounds);
+            if (e.Index == _list.HoveredIndex)
+            {
+                Rectangle highlight = Rectangle.Inflate(e.Bounds, -S(3), -S(3));
+                using (GraphicsPath path = CreateRoundedPath(highlight, S(7)))
+                {
+                    SpotlightRenderer.DrawFill(g, path, highlight, _list.SpotlightLocation,
+                        Color.FromArgb(20, palette.Spotlight));
+                    SpotlightRenderer.DrawBorder(g, path, highlight, _list.SpotlightLocation,
+                        Color.FromArgb(125, palette.Spotlight), S(7));
+                }
+            }
             Color indicator = item.IsIncompleteDriver ? palette.WarningIndicator : item.IsOffline ? palette.DangerIndicator : palette.SuccessIndicator;
             using (var dot = new SolidBrush(indicator))
             {
@@ -338,6 +360,12 @@ partial class Program
             var badge = new Rectangle(e.Bounds.Right - S(96), e.Bounds.Y + S(9), S(84), S(22));
             using (GraphicsPath path = CreateRoundedPath(badge, S(11)))
             using (var brush = new SolidBrush(fill)) g.FillPath(brush, path);
+            if (item.IsOffline && ThemeManager.Current == AppTheme.Light)
+            {
+                using (GraphicsPath path = CreateRoundedPath(badge, S(11)))
+                using (Pen pen = new Pen(palette.DangerBorder, 1f))
+                    g.DrawPath(pen, path);
+            }
             const TextFormatFlags middle = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
             TextRenderer.DrawText(g, item.StatusText, _badge, badge, fg, middle | TextFormatFlags.HorizontalCenter);
             TextRenderer.DrawText(g, item.ToString(), _bold, new Rectangle(e.Bounds.X + S(28), e.Bounds.Y, e.Bounds.Width - S(134), e.Bounds.Height), palette.Text, middle | TextFormatFlags.EndEllipsis);
@@ -387,7 +415,9 @@ partial class Program
             bool warning = !broken && (HasUnknownDiagnostic(selected) ||
                 (selected.JobCount.HasValue && selected.JobCount.Value > 0));
             _diagRow.BackColor = broken ? palette.DangerFill : warning ? palette.WarningFill : palette.SuccessFill;
+            _diagRow.BorderColor = broken ? palette.DangerBorder : Color.Empty;
             _diag.ForeColor = broken ? palette.DangerText : warning ? palette.WarningText : palette.SuccessText;
+            StyleFixButton();
 
             ModernButton[] buttons =
             {
