@@ -80,6 +80,7 @@ class ModernButton : Button
     public Color BorderColor;
     public int CornerRadius = 8;
     public ButtonGlyph Glyph = ButtonGlyph.None;
+    public bool SuppressHoverSpotlight;
 
     private bool _hovered;
     private bool _pressed;
@@ -457,7 +458,7 @@ class ModernButton : Button
         using (Pen pen = new Pen(border, 1f))
         {
             g.FillPath(brush, path);
-            if (_hovered && Enabled)
+            if (_hovered && Enabled && !SuppressHoverSpotlight)
             {
                 Color spotlight = IsPrimary
                     ? Color.FromArgb(_pressed ? 52 : 36, palette.PrimaryText)
@@ -467,7 +468,7 @@ class ModernButton : Button
                 SpotlightRenderer.DrawFill(g, path, rect, _mousePos, spotlight);
             }
             if (!IsDanger) g.DrawPath(pen, path);
-            if (_hovered && Enabled && !IsDanger)
+            if (_hovered && Enabled && !IsDanger && !SuppressHoverSpotlight)
             {
                 Color borderSpotlight = IsPrimary
                     ? Color.FromArgb(175, palette.PrimaryText)
@@ -518,19 +519,20 @@ class ThemeTransitionOverlay : Control
 {
     private const int DurationMs = 400;
     private readonly Bitmap _source;
-    private readonly Bitmap _target;
     private readonly Point _origin;
     private readonly Timer _timer;
     private long _startedAt;
+    private Region _clipRegion;
 
     public event EventHandler Completed;
+    public event Action<Exception> Failed;
 
-    public ThemeTransitionOverlay(Bitmap source, Bitmap target, Point origin)
+    public ThemeTransitionOverlay(Bitmap source, Point origin)
     {
         _source = source;
-        _target = target;
         _origin = origin;
         TabStop = false;
+        Margin = Padding.Empty;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         SetStyle(ControlStyles.Selectable, false);
@@ -546,7 +548,15 @@ class ThemeTransitionOverlay : Control
             }
             else
             {
-                Invalidate();
+                try
+                {
+                    UpdateClip();
+                    Invalidate();
+                }
+                catch (ArgumentException ex) { RaiseFailure(ex); }
+                catch (ExternalException ex) { RaiseFailure(ex); }
+                catch (InvalidOperationException ex) { RaiseFailure(ex); }
+                catch (OutOfMemoryException ex) { RaiseFailure(ex); }
             }
         };
     }
@@ -554,8 +564,44 @@ class ThemeTransitionOverlay : Control
     public void Start()
     {
         _startedAt = Stopwatch.GetTimestamp();
+        UpdateClip();
         _timer.Start();
         Invalidate();
+    }
+
+    private void UpdateClip()
+    {
+        Rectangle bounds = ClientRectangle;
+        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+
+        double elapsed = (Stopwatch.GetTimestamp() - _startedAt) * 1000d / Stopwatch.Frequency;
+        double progress = Math.Min(1d, Math.Max(0d, elapsed / DurationMs));
+        double eased = progress < 0.5d
+            ? 2d * progress * progress
+            : 1d - Math.Pow(-2d * progress + 2d, 2d) / 2d;
+        double farX = Math.Max(_origin.X, bounds.Width - _origin.X);
+        double farY = Math.Max(_origin.Y, bounds.Height - _origin.Y);
+        float radius = (float)(Math.Sqrt(farX * farX + farY * farY) + 1d) * (float)eased;
+
+        Region clip = new Region(bounds);
+        bool assigned = false;
+        try
+        {
+            using (GraphicsPath reveal = new GraphicsPath())
+            {
+                reveal.AddEllipse(_origin.X - radius, _origin.Y - radius, radius * 2f, radius * 2f);
+                clip.Exclude(reveal);
+            }
+            Region previous = _clipRegion;
+            Region = clip;
+            _clipRegion = clip;
+            assigned = true;
+            if (previous != null) previous.Dispose();
+        }
+        finally
+        {
+            if (!assigned) clip.Dispose();
+        }
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
@@ -567,33 +613,30 @@ class ThemeTransitionOverlay : Control
         Rectangle bounds = ClientRectangle;
         if (bounds.Width <= 0 || bounds.Height <= 0) return;
 
-        long elapsed = (Stopwatch.GetTimestamp() - _startedAt) * 1000L / Stopwatch.Frequency;
-        double progress = Math.Min(1d, Math.Max(0d, elapsed / (double)DurationMs));
-        double eased = progress < 0.5d
-            ? 2d * progress * progress
-            : 1d - Math.Pow(-2d * progress + 2d, 2d) / 2d;
-        double farX = Math.Max(_origin.X, bounds.Width - _origin.X);
-        double farY = Math.Max(_origin.Y, bounds.Height - _origin.Y);
-        float maxRadius = (float)Math.Sqrt(farX * farX + farY * farY);
-        float radius = Math.Max(1f, (float)(maxRadius * eased));
+        try { e.Graphics.DrawImageUnscaled(_source, 0, 0); }
+        catch (ArgumentException ex)
+        {
+            RaiseFailure(ex);
+        }
+        catch (ExternalException ex)
+        {
+            RaiseFailure(ex);
+        }
+        catch (InvalidOperationException ex)
+        {
+            RaiseFailure(ex);
+        }
+        catch (OutOfMemoryException ex)
+        {
+            RaiseFailure(ex);
+        }
+    }
 
-        Graphics graphics = e.Graphics;
-        GraphicsState state = graphics.Save();
-        try
-        {
-            graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            graphics.DrawImage(_target, bounds);
-            using (GraphicsPath reveal = new GraphicsPath())
-            {
-                reveal.AddEllipse(_origin.X - radius, _origin.Y - radius, radius * 2f, radius * 2f);
-                graphics.SetClip(reveal, CombineMode.Exclude);
-                graphics.DrawImage(_source, bounds);
-            }
-        }
-        finally
-        {
-            graphics.Restore(state);
-        }
+    private void RaiseFailure(Exception exception)
+    {
+        _timer.Stop();
+        Action<Exception> failed = Failed;
+        if (failed != null) failed(exception);
     }
 
     protected override void WndProc(ref Message m)
@@ -613,7 +656,11 @@ class ThemeTransitionOverlay : Control
             _timer.Stop();
             _timer.Dispose();
             _source.Dispose();
-            _target.Dispose();
+            if (_clipRegion != null)
+            {
+                _clipRegion.Dispose();
+                _clipRegion = null;
+            }
         }
         base.Dispose(disposing);
     }
@@ -684,15 +731,15 @@ class PrinterList : ListBox
 {
     public event EventHandler Scrolled;
     private int _hoveredIndex = -1;
-    private long _lastSpotlightUpdate;
+    private int _lastReportedTopIndex;
 
     public PrinterList()
     {
         DoubleBuffered = true;
+        _lastReportedTopIndex = TopIndex;
     }
 
     public int HoveredIndex { get { return _hoveredIndex; } }
-    public Point SpotlightLocation { get; private set; }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -703,18 +750,6 @@ class PrinterList : ListBox
         {
             InvalidateHoveredItem(_hoveredIndex);
             _hoveredIndex = index;
-        }
-
-        long now = Stopwatch.GetTimestamp();
-        int deltaX = e.X - SpotlightLocation.X;
-        int deltaY = e.Y - SpotlightLocation.Y;
-        bool movedEnough = deltaX * deltaX + deltaY * deltaY > 4;
-        if (_hoveredIndex >= 0 && (hoveredItemChanged ||
-            (movedEnough && (_lastSpotlightUpdate == 0 ||
-            now - _lastSpotlightUpdate >= Stopwatch.Frequency / 60))))
-        {
-            SpotlightLocation = e.Location;
-            _lastSpotlightUpdate = now;
             InvalidateHoveredItem(_hoveredIndex);
         }
     }
@@ -724,8 +759,6 @@ class PrinterList : ListBox
         base.OnMouseLeave(e);
         InvalidateHoveredItem(_hoveredIndex);
         _hoveredIndex = -1;
-        SpotlightLocation = new Point(-200, -200);
-        _lastSpotlightUpdate = 0;
     }
 
     private void InvalidateHoveredItem(int index)
@@ -738,8 +771,17 @@ class PrinterList : ListBox
     {
         base.WndProc(ref m);
         // WM_KEYDOWN, WM_VSCROLL, WM_MOUSEWHEEL, WM_MOUSEMOVE (drag-scrolling)
-        if ((m.Msg == 0x0100 || m.Msg == 0x0115 || m.Msg == 0x020A || m.Msg == 0x0200) && Scrolled != null)
-            Scrolled(this, EventArgs.Empty);
+        if (Scrolled != null)
+        {
+            int topIndex = TopIndex;
+            bool scrollMessage = m.Msg == 0x0100 || m.Msg == 0x0115 || m.Msg == 0x020A;
+            bool dragScroll = m.Msg == 0x0200 && topIndex != _lastReportedTopIndex;
+            if (scrollMessage || dragScroll)
+            {
+                _lastReportedTopIndex = topIndex;
+                Scrolled(this, EventArgs.Empty);
+            }
+        }
     }
 }
 

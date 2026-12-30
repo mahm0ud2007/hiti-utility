@@ -46,6 +46,8 @@ partial class Program
         Action _fixAction;
         bool _driverMissing;
         ThemeTransitionOverlay _themeTransition;
+        readonly Dictionary<Color, SolidBrush> _printerBrushes = new Dictionary<Color, SolidBrush>();
+        readonly Dictionary<Color, Pen> _printerPens = new Dictionary<Color, Pen>();
 
         public MainForm(List<PrinterInfo> printers)
         {
@@ -157,6 +159,10 @@ partial class Program
             _diagRow.Padding = new Padding(S(4), 0, 0, 0);
             _diag = Text_(_small, ThemeManager.Palette.Text);
             _fix = Button_(ButtonGlyph.None, () => { if (_fixAction != null) _fixAction(); });
+            _fix.FlatStyle = FlatStyle.Flat;
+            _fix.FlatAppearance.BorderSize = 0;
+            _fix.TabStop = false;
+            _fix.SuppressHoverSpotlight = true;
             _fix.ApplyPrimaryStyle();
             _diagRow.Controls.AddRange(new Control[] { _diag, _fix });
 
@@ -329,6 +335,9 @@ partial class Program
         void StyleFixButton()
         {
             if (_fixAction == null) return;
+            _fix.FlatStyle = FlatStyle.Flat;
+            _fix.FlatAppearance.BorderSize = 0;
+            _fix.TabStop = false;
             if (string.Equals(_fix.Text, T("Check again", "افحص تاني"), StringComparison.Ordinal))
                 _fix.ApplySoftDangerStyle();
             else if (ThemeManager.Current == AppTheme.Light)
@@ -355,31 +364,21 @@ partial class Program
             {
                 g.SetClip(e.Bounds, CombineMode.Intersect);
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                using (var back = new SolidBrush(selected ? palette.Selection : palette.Surface)) g.FillRectangle(back, e.Bounds);
+                g.FillRectangle(PrinterBrush(selected ? palette.Selection : palette.Surface), e.Bounds);
                 if (e.Index == _list.HoveredIndex)
                 {
                     Rectangle highlight = Rectangle.Inflate(e.Bounds, -S(3), -S(3));
-                    using (GraphicsPath path = CreateRoundedPath(highlight, S(7)))
-                    {
-                        SpotlightRenderer.DrawFill(g, path, highlight, _list.SpotlightLocation,
-                            Color.FromArgb(20, palette.Spotlight));
-                        SpotlightRenderer.DrawBorder(g, path, highlight, _list.SpotlightLocation,
-                            Color.FromArgb(125, palette.Spotlight), S(7));
-                    }
+                    g.FillRectangle(PrinterBrush(Color.FromArgb(20, palette.Spotlight)), highlight);
                 }
                 Color indicator = item.IsIncompleteDriver ? palette.WarningIndicator : item.IsOffline ? palette.DangerIndicator : palette.SuccessIndicator;
-                using (var dot = new SolidBrush(indicator))
-                {
-                    g.FillEllipse(dot, e.Bounds.X + S(10), e.Bounds.Y + S(15), S(10), S(10));
-                }
+                g.FillEllipse(PrinterBrush(indicator), e.Bounds.X + S(10), e.Bounds.Y + S(15), S(10), S(10));
                 var badge = new Rectangle(e.Bounds.Right - S(96), e.Bounds.Y + S(9), S(84), S(22));
                 using (GraphicsPath path = CreateRoundedPath(badge, S(11)))
-                using (var brush = new SolidBrush(fill)) g.FillPath(brush, path);
+                    g.FillPath(PrinterBrush(fill), path);
                 if (item.IsOffline && ThemeManager.Current == AppTheme.Light)
                 {
                     using (GraphicsPath path = CreateRoundedPath(badge, S(11)))
-                    using (Pen pen = new Pen(palette.DangerBorder, 1f))
-                        g.DrawPath(pen, path);
+                        g.DrawPath(PrinterPen(palette.DangerBorder), path);
                 }
                 const TextFormatFlags middle = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
                 TextRenderer.DrawText(g, item.StatusText, _badge, badge, fg, middle | TextFormatFlags.HorizontalCenter);
@@ -389,6 +388,36 @@ partial class Program
             {
                 g.Restore(state);
             }
+        }
+
+        SolidBrush PrinterBrush(Color color)
+        {
+            SolidBrush brush;
+            if (!_printerBrushes.TryGetValue(color, out brush))
+            {
+                brush = new SolidBrush(color);
+                _printerBrushes.Add(color, brush);
+            }
+            return brush;
+        }
+
+        Pen PrinterPen(Color color)
+        {
+            Pen pen;
+            if (!_printerPens.TryGetValue(color, out pen))
+            {
+                pen = new Pen(color, 1f);
+                _printerPens.Add(color, pen);
+            }
+            return pen;
+        }
+
+        void DisposePrinterDrawingResources()
+        {
+            foreach (SolidBrush brush in _printerBrushes.Values) brush.Dispose();
+            foreach (Pen pen in _printerPens.Values) pen.Dispose();
+            _printerBrushes.Clear();
+            _printerPens.Clear();
         }
 
         // ---------- language and refresh ----------
@@ -411,6 +440,7 @@ partial class Program
 
         void ApplyTheme()
         {
+            DisposePrinterDrawingResources();
             ThemePalette palette = ThemeManager.Palette;
             ThemeManager.ApplyControls(this);
             BackColor = palette.Window;
@@ -471,14 +501,9 @@ partial class Program
 
             if (source != null)
             {
-                Bitmap target = CaptureThemeFrame();
-                if (target != null)
-                {
-                    _themeButton.TransitionGlyphTo(nextTheme == AppTheme.Dark ? ButtonGlyph.Sun : ButtonGlyph.Moon);
-                    StartThemeTransition(source, target);
-                    return;
-                }
-                source.Dispose();
+                _themeButton.TransitionGlyphTo(nextTheme == AppTheme.Dark ? ButtonGlyph.Sun : ButtonGlyph.Moon);
+                StartThemeTransition(source);
+                return;
             }
 
             _themeButton.SetGlyphImmediately(nextTheme == AppTheme.Dark ? ButtonGlyph.Sun : ButtonGlyph.Moon);
@@ -532,7 +557,7 @@ partial class Program
             return null;
         }
 
-        void StartThemeTransition(Bitmap source, Bitmap target)
+        void StartThemeTransition(Bitmap source)
         {
             ThemeTransitionOverlay transition = null;
             try
@@ -540,10 +565,15 @@ partial class Program
                 Point screenOrigin = _themeButton.PointToScreen(
                     new Point(_themeButton.Width / 2, _themeButton.Height / 2));
                 Point origin = PointToClient(screenOrigin);
-                transition = new ThemeTransitionOverlay(source, target, origin);
+                transition = new ThemeTransitionOverlay(source, origin);
                 transition.SetBounds(0, 0, ClientSize.Width, ClientSize.Height);
                 transition.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
                 transition.Completed += (s, e) => FinishThemeTransition((ThemeTransitionOverlay)s);
+                transition.Failed += ex =>
+                {
+                    Log("Theme transition rendering failed: " + ex.Message);
+                    FinishThemeTransition(transition);
+                };
                 _themeTransition = transition;
                 Controls.Add(transition);
                 transition.BringToFront();
@@ -551,16 +581,32 @@ partial class Program
             }
             catch (ArgumentException ex)
             {
-                if (transition != null) transition.Dispose();
-                else { source.Dispose(); target.Dispose(); }
+                if (transition != null) FinishThemeTransition(transition, false);
+                else source.Dispose();
                 _themeTransition = null;
                 _themeButton.SetGlyphImmediately(ThemeManager.Current == AppTheme.Dark ? ButtonGlyph.Sun : ButtonGlyph.Moon);
                 Log("Theme transition could not start: " + ex.Message);
             }
             catch (InvalidOperationException ex)
             {
-                if (transition != null) transition.Dispose();
-                else { source.Dispose(); target.Dispose(); }
+                if (transition != null) FinishThemeTransition(transition, false);
+                else source.Dispose();
+                _themeTransition = null;
+                _themeButton.SetGlyphImmediately(ThemeManager.Current == AppTheme.Dark ? ButtonGlyph.Sun : ButtonGlyph.Moon);
+                Log("Theme transition could not start: " + ex.Message);
+            }
+            catch (ExternalException ex)
+            {
+                if (transition != null) FinishThemeTransition(transition, false);
+                else source.Dispose();
+                _themeTransition = null;
+                _themeButton.SetGlyphImmediately(ThemeManager.Current == AppTheme.Dark ? ButtonGlyph.Sun : ButtonGlyph.Moon);
+                Log("Theme transition could not start: " + ex.Message);
+            }
+            catch (OutOfMemoryException ex)
+            {
+                if (transition != null) FinishThemeTransition(transition, false);
+                else source.Dispose();
                 _themeTransition = null;
                 _themeButton.SetGlyphImmediately(ThemeManager.Current == AppTheme.Dark ? ButtonGlyph.Sun : ButtonGlyph.Moon);
                 Log("Theme transition could not start: " + ex.Message);
@@ -569,10 +615,27 @@ partial class Program
 
         void FinishThemeTransition(ThemeTransitionOverlay transition)
         {
-            if (_themeTransition != transition) return;
-            _themeTransition = null;
-            Controls.Remove(transition);
-            transition.Dispose();
+            FinishThemeTransition(transition, true);
+        }
+
+        void FinishThemeTransition(ThemeTransitionOverlay transition, bool redraw)
+        {
+            if (transition == null) return;
+            if (_themeTransition == transition) _themeTransition = null;
+            transition.Hide();
+            try
+            {
+                if (transition.Parent != null) transition.Parent.Controls.Remove(transition);
+            }
+            finally
+            {
+                transition.Dispose();
+                if (redraw && IsHandleCreated && !IsDisposed)
+                {
+                    Invalidate(true);
+                    Update();
+                }
+            }
         }
 
         void ToggleLanguage()
@@ -601,7 +664,16 @@ partial class Program
             timer.Tick += (s, e) => { if (!worker.IsBusy) { timer.Stop(); worker.RunWorkerAsync(); } };
             DeviceChanged += (s, e) => { timer.Stop(); timer.Start(); };
             daily.Tick += (s, e) => CheckForUpdate(false);
-            FormClosed += (s, e) => { timer.Dispose(); daily.Dispose(); };
+            FormClosing += (s, e) =>
+            {
+                if (_themeTransition != null) FinishThemeTransition(_themeTransition, false);
+            };
+            FormClosed += (s, e) =>
+            {
+                timer.Dispose();
+                daily.Dispose();
+                DisposePrinterDrawingResources();
+            };
             daily.Start();
         }
     }
