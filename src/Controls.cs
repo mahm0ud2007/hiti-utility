@@ -90,7 +90,7 @@ class ModernButton : Button
     private bool _glyphTransitionActive;
     private ButtonGlyph _transitionFromGlyph;
 
-    private const int GlyphTransitionDurationMs = 260;
+    private const int GlyphTransitionDurationMs = 400;
 
     public ModernButton()
     {
@@ -175,6 +175,14 @@ class ModernButton : Button
             };
         }
         _glyphTransitionTimer.Start();
+        Invalidate();
+    }
+
+    public void SetGlyphImmediately(ButtonGlyph glyph)
+    {
+        if (_glyphTransitionTimer != null) _glyphTransitionTimer.Stop();
+        _glyphTransitionActive = false;
+        Glyph = glyph;
         Invalidate();
     }
 
@@ -431,7 +439,7 @@ class ModernButton : Button
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(Parent != null ? Parent.BackColor : palette.Window);
 
-        int offsetY = (_hovered && Enabled && !_pressed) ? -1 : 0;
+        int offsetY = (_hovered && Enabled && !_pressed && !IsDanger) ? -1 : 0;
         Rectangle rect = offsetY == 0
             ? new Rectangle(0, 1, Width - 1, Height - 2)
             : new Rectangle(0, 0, Width - 1, Height - 2);
@@ -501,6 +509,111 @@ class ModernButton : Button
             _glyphTransitionTimer.Stop();
             _glyphTransitionTimer.Dispose();
             _glyphTransitionTimer = null;
+        }
+        base.Dispose(disposing);
+    }
+}
+
+class ThemeTransitionOverlay : Control
+{
+    private const int DurationMs = 400;
+    private readonly Bitmap _source;
+    private readonly Bitmap _target;
+    private readonly Point _origin;
+    private readonly Timer _timer;
+    private long _startedAt;
+
+    public event EventHandler Completed;
+
+    public ThemeTransitionOverlay(Bitmap source, Bitmap target, Point origin)
+    {
+        _source = source;
+        _target = target;
+        _origin = origin;
+        TabStop = false;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+            ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        SetStyle(ControlStyles.Selectable, false);
+        _timer = new Timer { Interval = 15 };
+        _timer.Tick += (s, e) =>
+        {
+            long elapsed = (Stopwatch.GetTimestamp() - _startedAt) * 1000L / Stopwatch.Frequency;
+            if (elapsed >= DurationMs)
+            {
+                _timer.Stop();
+                EventHandler completed = Completed;
+                if (completed != null) completed(this, EventArgs.Empty);
+            }
+            else
+            {
+                Invalidate();
+            }
+        };
+    }
+
+    public void Start()
+    {
+        _startedAt = Stopwatch.GetTimestamp();
+        _timer.Start();
+        Invalidate();
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Rectangle bounds = ClientRectangle;
+        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+
+        long elapsed = (Stopwatch.GetTimestamp() - _startedAt) * 1000L / Stopwatch.Frequency;
+        double progress = Math.Min(1d, Math.Max(0d, elapsed / (double)DurationMs));
+        double eased = progress < 0.5d
+            ? 2d * progress * progress
+            : 1d - Math.Pow(-2d * progress + 2d, 2d) / 2d;
+        double farX = Math.Max(_origin.X, bounds.Width - _origin.X);
+        double farY = Math.Max(_origin.Y, bounds.Height - _origin.Y);
+        float maxRadius = (float)Math.Sqrt(farX * farX + farY * farY);
+        float radius = Math.Max(1f, (float)(maxRadius * eased));
+
+        Graphics graphics = e.Graphics;
+        GraphicsState state = graphics.Save();
+        try
+        {
+            graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            graphics.DrawImage(_target, bounds);
+            using (GraphicsPath reveal = new GraphicsPath())
+            {
+                reveal.AddEllipse(_origin.X - radius, _origin.Y - radius, radius * 2f, radius * 2f);
+                graphics.SetClip(reveal, CombineMode.Exclude);
+                graphics.DrawImage(_source, bounds);
+            }
+        }
+        finally
+        {
+            graphics.Restore(state);
+        }
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x0084)
+        {
+            m.Result = new IntPtr(-1);
+            return;
+        }
+        base.WndProc(ref m);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _timer.Stop();
+            _timer.Dispose();
+            _source.Dispose();
+            _target.Dispose();
         }
         base.Dispose(disposing);
     }
@@ -585,19 +698,22 @@ class PrinterList : ListBox
     {
         base.OnMouseMove(e);
         int index = IndexFromPoint(e.Location);
-        if (index != _hoveredIndex)
+        bool hoveredItemChanged = index != _hoveredIndex;
+        if (hoveredItemChanged)
         {
             InvalidateHoveredItem(_hoveredIndex);
             _hoveredIndex = index;
-            InvalidateHoveredItem(_hoveredIndex);
-            _lastSpotlightUpdate = Stopwatch.GetTimestamp();
         }
 
-        SpotlightLocation = e.Location;
         long now = Stopwatch.GetTimestamp();
-        if (_hoveredIndex >= 0 && (_lastSpotlightUpdate == 0 ||
-            now - _lastSpotlightUpdate >= Stopwatch.Frequency / 60))
+        int deltaX = e.X - SpotlightLocation.X;
+        int deltaY = e.Y - SpotlightLocation.Y;
+        bool movedEnough = deltaX * deltaX + deltaY * deltaY > 4;
+        if (_hoveredIndex >= 0 && (hoveredItemChanged ||
+            (movedEnough && (_lastSpotlightUpdate == 0 ||
+            now - _lastSpotlightUpdate >= Stopwatch.Frequency / 60))))
         {
+            SpotlightLocation = e.Location;
             _lastSpotlightUpdate = now;
             InvalidateHoveredItem(_hoveredIndex);
         }
@@ -608,6 +724,7 @@ class PrinterList : ListBox
         base.OnMouseLeave(e);
         InvalidateHoveredItem(_hoveredIndex);
         _hoveredIndex = -1;
+        SpotlightLocation = new Point(-200, -200);
         _lastSpotlightUpdate = 0;
     }
 

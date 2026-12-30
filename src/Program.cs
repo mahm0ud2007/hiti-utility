@@ -20,8 +20,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Sentafe Tech - Mahmoud Mostafa")]
 [assembly: AssemblyCopyright("Copyright © 2026 Mahmoud Mostafa")]
 [assembly: AssemblyDescription("Quick Printing Preferences and maintenance utility for HiTi CS-2 card printers.")]
-[assembly: AssemblyVersion("1.16.2.0")]
-[assembly: AssemblyFileVersion("1.16.2.0")]
+[assembly: AssemblyVersion("1.16.3.0")]
+[assembly: AssemblyFileVersion("1.16.3.0")]
 [assembly: ComVisible(false)]
 
 partial class Program
@@ -231,9 +231,14 @@ partial class Program
     private const string DriverResourceName = "CS2_Driver_2.6.26.51.zip";
     private const string CardDesireeResourceName = "CardDesireeCS_v1.1.53.30.zip";
     private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    private const int DWMWA_CAPTION_COLOR = 35;
+    private const int DWMWA_TEXT_COLOR = 36;
     private const int DWMWCP_ROUND = 2;
 
     private static Icon _cachedAppIcon;
+    private static bool _dwmThemeUnavailable;
+    private static bool _dwmThemeWarningLogged;
 
     [DllImport("user32.dll")]
     private static extern bool SetProcessDPIAware();
@@ -439,6 +444,54 @@ partial class Program
             DwmSetWindowAttribute(form.Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
         }
         catch { }
+    }
+
+    internal static void ApplyTitleBarTheme(Form form, AppTheme theme)
+    {
+        if (_dwmThemeUnavailable || form == null || !form.IsHandleCreated) return;
+
+        Color caption = theme == AppTheme.Dark
+            ? Color.FromArgb(0x20, 0x23, 0x2A)
+            : Color.FromArgb(0xF3, 0xF4, 0xF6);
+        Color text = theme == AppTheme.Dark
+            ? Color.FromArgb(0xF3, 0xF4, 0xF6)
+            : Color.FromArgb(0x11, 0x18, 0x27);
+        int darkMode = theme == AppTheme.Dark ? 1 : 0;
+
+        try
+        {
+            SetDwmThemeAttribute(form, DWMWA_USE_IMMERSIVE_DARK_MODE, darkMode);
+            SetDwmThemeAttribute(form, DWMWA_CAPTION_COLOR, ColorTranslator.ToWin32(caption));
+            SetDwmThemeAttribute(form, DWMWA_TEXT_COLOR, ColorTranslator.ToWin32(text));
+        }
+        catch (DllNotFoundException ex)
+        {
+            _dwmThemeUnavailable = true;
+            LogDwmThemeFallback(ex.Message);
+        }
+        catch (EntryPointNotFoundException ex)
+        {
+            _dwmThemeUnavailable = true;
+            LogDwmThemeFallback(ex.Message);
+        }
+    }
+
+    private static void SetDwmThemeAttribute(Form form, int attribute, int value)
+    {
+        int result = DwmSetWindowAttribute(form.Handle, attribute, ref value, sizeof(int));
+        if (result < 0 && !_dwmThemeWarningLogged)
+        {
+            _dwmThemeWarningLogged = true;
+            Log("Windows did not support one or more native title-bar theme attributes; the standard title bar will be used where unsupported (HRESULT 0x" +
+                result.ToString("X8", CultureInfo.InvariantCulture) + ").");
+        }
+    }
+
+    private static void LogDwmThemeFallback(string reason)
+    {
+        if (_dwmThemeWarningLogged) return;
+        _dwmThemeWarningLogged = true;
+        Log("Native title-bar theme synchronization is unavailable; using the Windows default: " + reason);
     }
 
     internal static GraphicsPath CreateRoundedPath(Rectangle rect, int radius)

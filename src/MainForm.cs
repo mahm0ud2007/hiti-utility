@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 partial class Program
@@ -44,6 +45,7 @@ partial class Program
         readonly ToolTip _themeTip = new ToolTip();
         Action _fixAction;
         bool _driverMissing;
+        ThemeTransitionOverlay _themeTransition;
 
         public MainForm(List<PrinterInfo> printers)
         {
@@ -55,7 +57,11 @@ partial class Program
             Font = new Font("Segoe UI", 9.5f);
             BackColor = ThemeManager.Palette.Window;
             Icon = LoadAppIcon();
-            HandleCreated += (s, e) => ApplyRoundedWindow(this);
+            HandleCreated += (s, e) =>
+            {
+                ApplyRoundedWindow(this);
+                ApplyTitleBarTheme(this, ThemeManager.Current);
+            };
 
             Build();
             ApplyLanguage();
@@ -69,7 +75,12 @@ partial class Program
             };
             // Clear the driver warning as soon as the user comes back from the setup wizard.
             Activated += (s, e) => { if (_driverMissing && IsDriverInstalled() == true) Reload(); };
-            Shown += (s, e) => { ConfirmUpdateStartup(); CheckForUpdate(false); };
+            Shown += (s, e) =>
+            {
+                ApplyTitleBarTheme(this, ThemeManager.Current);
+                ConfirmUpdateStartup();
+                CheckForUpdate(false);
+            };
         }
 
         PrinterInfo Selected { get { return _list.SelectedItem as PrinterInfo; } }
@@ -103,8 +114,8 @@ partial class Program
             _root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(FormWidth)));
 
             _header = new ThemeSurfacePanel { Height = S(60), Dock = DockStyle.Top, Margin = new Padding(0), BottomBorderOnly = true };
-            _headerTitle = new Label { Text = "HiTi CS-2xx Utility", AutoSize = true, Location = new Point(S(18), S(9)), Font = new Font("Segoe UI", 12f, FontStyle.Bold) };
-            _headerSubtitle = new Label { Text = "Sentafe Technology - Mahmoud Mostafa", AutoSize = true, Location = new Point(S(19), S(34)), Font = new Font("Segoe UI", 8.5f) };
+            _headerTitle = new Label { Text = "HiTi CS-2xx Utility", AutoSize = true, Location = new Point(S(18), S(9)), Font = new Font("Segoe UI Variable Display", 12f, FontStyle.Bold) };
+            _headerSubtitle = new Label { Text = "Sentafe Technology - Mahmoud Mostafa", AutoSize = true, Location = new Point(S(19), S(34)), Font = new Font("Segoe UI Variable Display", 8.5f) };
             _header.Controls.AddRange(new Control[] { _headerTitle, _headerSubtitle });
 
             _titleRow = Table(38, 100, -108, -108, -40, -108);
@@ -339,36 +350,45 @@ partial class Program
             Color fg = item.IsIncompleteDriver ? palette.WarningText : item.IsOffline ? palette.DangerText : palette.SuccessText;
             Color fill = item.IsIncompleteDriver ? palette.WarningFill : item.IsOffline ? palette.OfflineFill : palette.SuccessFill;
             Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var back = new SolidBrush(selected ? palette.Selection : palette.Surface)) g.FillRectangle(back, e.Bounds);
-            if (e.Index == _list.HoveredIndex)
+            GraphicsState state = g.Save();
+            try
             {
-                Rectangle highlight = Rectangle.Inflate(e.Bounds, -S(3), -S(3));
-                using (GraphicsPath path = CreateRoundedPath(highlight, S(7)))
+                g.SetClip(e.Bounds, CombineMode.Intersect);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var back = new SolidBrush(selected ? palette.Selection : palette.Surface)) g.FillRectangle(back, e.Bounds);
+                if (e.Index == _list.HoveredIndex)
                 {
-                    SpotlightRenderer.DrawFill(g, path, highlight, _list.SpotlightLocation,
-                        Color.FromArgb(20, palette.Spotlight));
-                    SpotlightRenderer.DrawBorder(g, path, highlight, _list.SpotlightLocation,
-                        Color.FromArgb(125, palette.Spotlight), S(7));
+                    Rectangle highlight = Rectangle.Inflate(e.Bounds, -S(3), -S(3));
+                    using (GraphicsPath path = CreateRoundedPath(highlight, S(7)))
+                    {
+                        SpotlightRenderer.DrawFill(g, path, highlight, _list.SpotlightLocation,
+                            Color.FromArgb(20, palette.Spotlight));
+                        SpotlightRenderer.DrawBorder(g, path, highlight, _list.SpotlightLocation,
+                            Color.FromArgb(125, palette.Spotlight), S(7));
+                    }
                 }
-            }
-            Color indicator = item.IsIncompleteDriver ? palette.WarningIndicator : item.IsOffline ? palette.DangerIndicator : palette.SuccessIndicator;
-            using (var dot = new SolidBrush(indicator))
-            {
-                g.FillEllipse(dot, e.Bounds.X + S(10), e.Bounds.Y + S(15), S(10), S(10));
-            }
-            var badge = new Rectangle(e.Bounds.Right - S(96), e.Bounds.Y + S(9), S(84), S(22));
-            using (GraphicsPath path = CreateRoundedPath(badge, S(11)))
-            using (var brush = new SolidBrush(fill)) g.FillPath(brush, path);
-            if (item.IsOffline && ThemeManager.Current == AppTheme.Light)
-            {
+                Color indicator = item.IsIncompleteDriver ? palette.WarningIndicator : item.IsOffline ? palette.DangerIndicator : palette.SuccessIndicator;
+                using (var dot = new SolidBrush(indicator))
+                {
+                    g.FillEllipse(dot, e.Bounds.X + S(10), e.Bounds.Y + S(15), S(10), S(10));
+                }
+                var badge = new Rectangle(e.Bounds.Right - S(96), e.Bounds.Y + S(9), S(84), S(22));
                 using (GraphicsPath path = CreateRoundedPath(badge, S(11)))
-                using (Pen pen = new Pen(palette.DangerBorder, 1f))
-                    g.DrawPath(pen, path);
+                using (var brush = new SolidBrush(fill)) g.FillPath(brush, path);
+                if (item.IsOffline && ThemeManager.Current == AppTheme.Light)
+                {
+                    using (GraphicsPath path = CreateRoundedPath(badge, S(11)))
+                    using (Pen pen = new Pen(palette.DangerBorder, 1f))
+                        g.DrawPath(pen, path);
+                }
+                const TextFormatFlags middle = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
+                TextRenderer.DrawText(g, item.StatusText, _badge, badge, fg, middle | TextFormatFlags.HorizontalCenter);
+                TextRenderer.DrawText(g, item.ToString(), _bold, new Rectangle(e.Bounds.X + S(28), e.Bounds.Y, e.Bounds.Width - S(134), e.Bounds.Height), palette.Text, middle | TextFormatFlags.EndEllipsis);
             }
-            const TextFormatFlags middle = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
-            TextRenderer.DrawText(g, item.StatusText, _badge, badge, fg, middle | TextFormatFlags.HorizontalCenter);
-            TextRenderer.DrawText(g, item.ToString(), _bold, new Rectangle(e.Bounds.X + S(28), e.Bounds.Y, e.Bounds.Width - S(134), e.Bounds.Height), palette.Text, middle | TextFormatFlags.EndEllipsis);
+            finally
+            {
+                g.Restore(state);
+            }
         }
 
         // ---------- language and refresh ----------
@@ -440,11 +460,119 @@ partial class Program
 
         void ToggleTheme()
         {
+            if (_themeTransition != null) return;
+
             AppTheme nextTheme = ThemeManager.Current == AppTheme.Dark ? AppTheme.Light : AppTheme.Dark;
+            Bitmap source = CanAnimateThemeTransition() ? CaptureThemeFrame() : null;
             ThemeManager.Current = nextTheme;
-            _themeButton.TransitionGlyphTo(nextTheme == AppTheme.Dark ? ButtonGlyph.Sun : ButtonGlyph.Moon);
             SaveThemePreference(ThemeManager.Current);
             ApplyTheme();
+            ApplyTitleBarTheme(this, nextTheme);
+
+            if (source != null)
+            {
+                Bitmap target = CaptureThemeFrame();
+                if (target != null)
+                {
+                    _themeButton.TransitionGlyphTo(nextTheme == AppTheme.Dark ? ButtonGlyph.Sun : ButtonGlyph.Moon);
+                    StartThemeTransition(source, target);
+                    return;
+                }
+                source.Dispose();
+            }
+
+            _themeButton.SetGlyphImmediately(nextTheme == AppTheme.Dark ? ButtonGlyph.Sun : ButtonGlyph.Moon);
+        }
+
+        bool CanAnimateThemeTransition()
+        {
+            return IsHandleCreated && !IsDisposed && ClientSize.Width > 0 && ClientSize.Height > 0 &&
+                !SystemInformation.TerminalServerSession;
+        }
+
+        Bitmap CaptureThemeFrame()
+        {
+            Bitmap image = null;
+            try
+            {
+                image = new Bitmap(ClientSize.Width, ClientSize.Height);
+                DrawToBitmap(image, new Rectangle(Point.Empty, ClientSize));
+                return image;
+            }
+            catch (ArgumentException ex)
+            {
+                if (image != null) image.Dispose();
+                Log("Theme transition capture was unavailable: " + ex.Message);
+            }
+            catch (InvalidOperationException ex)
+            {
+                if (image != null) image.Dispose();
+                Log("Theme transition capture was unavailable: " + ex.Message);
+            }
+            catch (NotSupportedException ex)
+            {
+                if (image != null) image.Dispose();
+                Log("Theme transition capture was unavailable: " + ex.Message);
+            }
+            catch (Win32Exception ex)
+            {
+                if (image != null) image.Dispose();
+                Log("Theme transition capture was unavailable: " + ex.Message);
+            }
+            catch (ExternalException ex)
+            {
+                if (image != null) image.Dispose();
+                Log("Theme transition capture was unavailable: " + ex.Message);
+            }
+            catch (OutOfMemoryException ex)
+            {
+                if (image != null) image.Dispose();
+                Log("Theme transition capture was unavailable: " + ex.Message);
+            }
+            return null;
+        }
+
+        void StartThemeTransition(Bitmap source, Bitmap target)
+        {
+            ThemeTransitionOverlay transition = null;
+            try
+            {
+                Point screenOrigin = _themeButton.PointToScreen(
+                    new Point(_themeButton.Width / 2, _themeButton.Height / 2));
+                Point origin = PointToClient(screenOrigin);
+                transition = new ThemeTransitionOverlay(source, target, origin);
+                transition.SetBounds(0, 0, ClientSize.Width, ClientSize.Height);
+                transition.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+                transition.Completed += (s, e) => FinishThemeTransition((ThemeTransitionOverlay)s);
+                _themeTransition = transition;
+                Controls.Add(transition);
+                transition.BringToFront();
+                transition.Start();
+            }
+            catch (ArgumentException ex)
+            {
+                if (transition != null) transition.Dispose();
+                else { source.Dispose(); target.Dispose(); }
+                _themeTransition = null;
+                _themeButton.SetGlyphImmediately(ThemeManager.Current == AppTheme.Dark ? ButtonGlyph.Sun : ButtonGlyph.Moon);
+                Log("Theme transition could not start: " + ex.Message);
+            }
+            catch (InvalidOperationException ex)
+            {
+                if (transition != null) transition.Dispose();
+                else { source.Dispose(); target.Dispose(); }
+                _themeTransition = null;
+                _themeButton.SetGlyphImmediately(ThemeManager.Current == AppTheme.Dark ? ButtonGlyph.Sun : ButtonGlyph.Moon);
+                Log("Theme transition could not start: " + ex.Message);
+            }
+        }
+
+        void FinishThemeTransition(ThemeTransitionOverlay transition)
+        {
+            if (_themeTransition != transition) return;
+            _themeTransition = null;
+            Controls.Remove(transition);
+            transition.Dispose();
         }
 
         void ToggleLanguage()
