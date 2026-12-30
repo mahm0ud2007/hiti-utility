@@ -33,7 +33,7 @@ sealed class ThemePalette
     public Color DangerFill;
     public Color OfflineFill;
     public Color DangerBorder;
-    public Color DangerButtonBorder;
+    public Color DangerButtonFill;
     public Color DangerHover;
     public Color DangerText;
     public Color DangerIndicator;
@@ -73,10 +73,10 @@ static class ThemeManager
         PrimaryText = Color.White,
         DangerFill = ColorTranslator.FromHtml("#FEF2F2"),
         OfflineFill = ColorTranslator.FromHtml("#FEE2E2"),
-        DangerBorder = ColorTranslator.FromHtml("#FCA5A5"),
-        DangerButtonBorder = ColorTranslator.FromHtml("#991B1B"),
-        DangerHover = ColorTranslator.FromHtml("#FEE2E2"),
-        DangerText = ColorTranslator.FromHtml("#B91C1C"),
+        DangerBorder = ColorTranslator.FromHtml("#FECACA"),
+        DangerButtonFill = ColorTranslator.FromHtml("#FEE2E2"),
+        DangerHover = ColorTranslator.FromHtml("#FECACA"),
+        DangerText = ColorTranslator.FromHtml("#991B1B"),
         DangerIndicator = ColorTranslator.FromHtml("#DC2626"),
         WarningFill = ColorTranslator.FromHtml("#FFFBEB"),
         WarningText = ColorTranslator.FromHtml("#92400E"),
@@ -113,8 +113,8 @@ static class ThemeManager
         DangerFill = ColorTranslator.FromHtml("#3A1D22"),
         OfflineFill = ColorTranslator.FromHtml("#451A1A"),
         DangerBorder = ColorTranslator.FromHtml("#7F1D1D"),
-        DangerButtonBorder = ColorTranslator.FromHtml("#7F1D1D"),
-        DangerHover = ColorTranslator.FromHtml("#4A2229"),
+        DangerButtonFill = ColorTranslator.FromHtml("#4A2329"),
+        DangerHover = ColorTranslator.FromHtml("#5C2B33"),
         DangerText = ColorTranslator.FromHtml("#FCA5A5"),
         DangerIndicator = ColorTranslator.FromHtml("#F87171"),
         WarningFill = ColorTranslator.FromHtml("#382D1C"),

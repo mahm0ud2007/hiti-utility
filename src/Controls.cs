@@ -85,6 +85,12 @@ class ModernButton : Button
     private bool _pressed;
     private Point _mousePos = new Point(-200, -200);
     private long _lastSpotlightUpdate;
+    private Timer _glyphTransitionTimer;
+    private long _glyphTransitionStartedAt;
+    private bool _glyphTransitionActive;
+    private ButtonGlyph _transitionFromGlyph;
+
+    private const int GlyphTransitionDurationMs = 260;
 
     public ModernButton()
     {
@@ -129,10 +135,10 @@ class ModernButton : Button
         }
         else if (IsDanger)
         {
-            NormalFill = palette.DangerFill;
+            NormalFill = palette.DangerButtonFill;
             HoverFill = palette.DangerHover;
             PressFill = palette.DangerHover;
-            BorderColor = palette.DangerButtonBorder;
+            BorderColor = palette.DangerButtonFill;
             ForeColor = palette.DangerText;
         }
         else
@@ -143,6 +149,32 @@ class ModernButton : Button
             BorderColor = palette.ButtonBorder;
             ForeColor = IsTab ? palette.TabText : palette.Text;
         }
+        Invalidate();
+    }
+
+    public void TransitionGlyphTo(ButtonGlyph glyph)
+    {
+        if (Glyph == glyph) return;
+
+        _transitionFromGlyph = Glyph;
+        Glyph = glyph;
+        _glyphTransitionStartedAt = Stopwatch.GetTimestamp();
+        _glyphTransitionActive = true;
+        if (_glyphTransitionTimer == null)
+        {
+            _glyphTransitionTimer = new Timer { Interval = 15 };
+            _glyphTransitionTimer.Tick += (s, e) =>
+            {
+                long elapsed = (Stopwatch.GetTimestamp() - _glyphTransitionStartedAt) * 1000L / Stopwatch.Frequency;
+                if (elapsed >= GlyphTransitionDurationMs)
+                {
+                    _glyphTransitionActive = false;
+                    _glyphTransitionTimer.Stop();
+                }
+                Invalidate();
+            };
+        }
+        _glyphTransitionTimer.Start();
         Invalidate();
     }
 
@@ -213,7 +245,7 @@ class ModernButton : Button
         g.DrawPolygon(pen, pts);
     }
 
-    private void DrawGlyph(Graphics g, Color c, Rectangle r)
+    private void DrawGlyph(Graphics g, ButtonGlyph glyph, Color c, Rectangle r)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using (Pen pen = new Pen(c, 1.45f))
@@ -225,7 +257,7 @@ class ModernButton : Button
             float cx = r.X + r.Width / 2f;
             float cy = r.Y + r.Height / 2f;
 
-            switch (Glyph)
+            switch (glyph)
             {
                 case ButtonGlyph.Wrench:
                     g.DrawArc(pen, cx, cy - 7f, 7f, 7f, 180f, 270f);
@@ -355,6 +387,43 @@ class ModernButton : Button
         }
     }
 
+    private void DrawAnimatedGlyph(Graphics g, Color color, Rectangle bounds)
+    {
+        long elapsed = (Stopwatch.GetTimestamp() - _glyphTransitionStartedAt) * 1000L / Stopwatch.Frequency;
+        float progress = Math.Min(1f, Math.Max(0f, elapsed / (float)GlyphTransitionDurationMs));
+        float eased = progress * progress * (3f - 2f * progress);
+        bool incomingSun = Glyph == ButtonGlyph.Sun;
+        float incomingStartRotation = incomingSun ? -45f : -35f;
+        float outgoingRotation = incomingSun ? 25f : -25f;
+
+        DrawTransformedGlyph(g, _transitionFromGlyph, color, bounds,
+            1f - eased, outgoingRotation * eased, 1f - eased * 0.18f);
+        DrawTransformedGlyph(g, Glyph, color, bounds,
+            eased, incomingStartRotation * (1f - eased), 0.78f + eased * 0.22f);
+    }
+
+    private void DrawTransformedGlyph(Graphics g, ButtonGlyph glyph, Color color, Rectangle bounds,
+        float opacity, float rotation, float scale)
+    {
+        if (opacity <= 0f) return;
+        int alpha = Math.Min(255, Math.Max(0, (int)Math.Round(color.A * opacity)));
+        float centerX = bounds.X + bounds.Width / 2f;
+        float centerY = bounds.Y + bounds.Height / 2f;
+        GraphicsState state = g.Save();
+        try
+        {
+            g.TranslateTransform(centerX, centerY);
+            g.RotateTransform(rotation);
+            g.ScaleTransform(scale, scale);
+            g.TranslateTransform(-centerX, -centerY);
+            DrawGlyph(g, glyph, Color.FromArgb(alpha, color), bounds);
+        }
+        finally
+        {
+            g.Restore(state);
+        }
+    }
+
     protected override void OnPaint(PaintEventArgs pevent)
     {
         Graphics g = pevent.Graphics;
@@ -389,8 +458,8 @@ class ModernButton : Button
                         : Color.FromArgb(_pressed ? 42 : 26, palette.Spotlight);
                 SpotlightRenderer.DrawFill(g, path, rect, _mousePos, spotlight);
             }
-            g.DrawPath(pen, path);
-            if (_hovered && Enabled)
+            if (!IsDanger) g.DrawPath(pen, path);
+            if (_hovered && Enabled && !IsDanger)
             {
                 Color borderSpotlight = IsPrimary
                     ? Color.FromArgb(175, palette.PrimaryText)
@@ -404,22 +473,36 @@ class ModernButton : Button
         Rectangle textRect = new Rectangle(0, rect.Y, Width, rect.Height);
         if (Glyph != ButtonGlyph.None && (Width >= 150 || string.IsNullOrEmpty(Text)))
         {
+            Rectangle glyphRect;
             if (Width >= 150)
             {
-                Rectangle glyphRect = new Rectangle(12, rect.Y + (rect.Height - 16) / 2, 16, 16);
-                DrawGlyph(g, text, glyphRect);
+                glyphRect = new Rectangle(12, rect.Y + (rect.Height - 16) / 2, 16, 16);
                 textRect = new Rectangle(28, rect.Y, Width - 34, rect.Height);
             }
             else
             {
-                Rectangle glyphRect = new Rectangle((Width - 16) / 2, rect.Y + (rect.Height - 16) / 2, 16, 16);
-                DrawGlyph(g, text, glyphRect);
+                glyphRect = new Rectangle((Width - 16) / 2, rect.Y + (rect.Height - 16) / 2, 16, 16);
             }
+            if (_glyphTransitionActive && (Glyph == ButtonGlyph.Sun || Glyph == ButtonGlyph.Moon))
+                DrawAnimatedGlyph(g, text, glyphRect);
+            else
+                DrawGlyph(g, Glyph, text, glyphRect);
         }
 
         TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
         if (Text.StartsWith("\u200F")) flags |= TextFormatFlags.RightToLeft;
         TextRenderer.DrawText(g, Text, Font, textRect, text, flags);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && _glyphTransitionTimer != null)
+        {
+            _glyphTransitionTimer.Stop();
+            _glyphTransitionTimer.Dispose();
+            _glyphTransitionTimer = null;
+        }
+        base.Dispose(disposing);
     }
 }
 

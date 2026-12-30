@@ -440,7 +440,9 @@ partial class Program
 
         void ToggleTheme()
         {
-            ThemeManager.Current = ThemeManager.Current == AppTheme.Dark ? AppTheme.Light : AppTheme.Dark;
+            AppTheme nextTheme = ThemeManager.Current == AppTheme.Dark ? AppTheme.Light : AppTheme.Dark;
+            ThemeManager.Current = nextTheme;
+            _themeButton.TransitionGlyphTo(nextTheme == AppTheme.Dark ? ButtonGlyph.Sun : ButtonGlyph.Moon);
             SaveThemePreference(ThemeManager.Current);
             ApplyTheme();
         }
