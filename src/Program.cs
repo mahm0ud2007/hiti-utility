@@ -20,8 +20,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Sentafe Tech - Mahmoud Mostafa")]
 [assembly: AssemblyCopyright("Copyright © 2026 Mahmoud Mostafa")]
 [assembly: AssemblyDescription("Quick Printing Preferences and maintenance utility for HiTi CS-2 card printers.")]
-[assembly: AssemblyVersion("1.15.0.0")]
-[assembly: AssemblyFileVersion("1.15.0.0")]
+[assembly: AssemblyVersion("1.16.0.0")]
+[assembly: AssemblyFileVersion("1.16.0.0")]
 [assembly: ComVisible(false)]
 
 partial class Program
@@ -101,8 +101,8 @@ partial class Program
             + (SupportPhone.Length > 0 ? "\nWhatsApp: +" + SupportPhone : "");
 
         using (Font englishFont = new Font("Segoe UI", 10f))
-        using (Font dialogFont = new Font(Ar ? "Tahoma" : "Segoe UI", Ar ? 11f : 10f))
-        using (Font buttonFont = new Font(Ar ? "Tahoma" : "Segoe UI", Ar ? 10f : 9f, FontStyle.Bold))
+        using (Font dialogFont = new Font("Segoe UI", Ar ? 11f : 10f))
+        using (Font buttonFont = new Font("Segoe UI", Ar ? 10f : 9f, FontStyle.Bold))
         using (ToolTip updateTip = new ToolTip())
         using (Form dlg = new Form())
         {
@@ -112,18 +112,15 @@ partial class Program
             dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
             dlg.MaximizeBox = false;
             dlg.MinimizeBox = false;
-            dlg.BackColor = Color.FromArgb(248, 250, 252);
             dlg.Icon = LoadAppIcon();
             dlg.RightToLeft = Ar ? RightToLeft.Yes : RightToLeft.No;
             dlg.RightToLeftLayout = Ar;
             dlg.HandleCreated += (s, e) => ApplyRoundedWindow(dlg);
 
-            Panel body = new Panel
+            ThemeSurfacePanel body = new ThemeSurfacePanel
             {
                 Location = new Point(16, 16),
                 Size = new Size(528, 174),
-                BackColor = Color.White,
-                BorderStyle = BorderStyle.FixedSingle
             };
 
             Label details = new Label
@@ -135,7 +132,7 @@ partial class Program
                 TextAlign = ContentAlignment.MiddleLeft,
                 RightToLeft = RightToLeft.No,
                 Font = englishFont,
-                ForeColor = Color.FromArgb(15, 23, 42)
+                ForeColor = ThemeManager.Palette.Text
             };
 
             ModernButton btnCheck = new ModernButton
@@ -146,11 +143,6 @@ partial class Program
                 CornerRadius = 14,
                 Glyph = ButtonGlyph.Refresh,
                 AccessibleName = T("Check for updates", "التحقق من التحديثات"),
-                NormalFill = Color.White,
-                HoverFill = Color.FromArgb(204, 251, 241),
-                PressFill = Color.FromArgb(153, 246, 228),
-                BorderColor = Color.FromArgb(13, 148, 136),
-                ForeColor = Color.FromArgb(15, 118, 110)
             };
             updateTip.SetToolTip(btnCheck, T("Check for updates", "التحقق من التحديثات"));
 
@@ -165,7 +157,7 @@ partial class Program
                 TextAlign = ContentAlignment.MiddleLeft,
                 RightToLeft = Ar ? RightToLeft.Yes : RightToLeft.No,
                 Font = dialogFont,
-                ForeColor = Color.FromArgb(15, 23, 42)
+                ForeColor = ThemeManager.Palette.Text
             };
 
             ModernButton btnNo = new ModernButton
@@ -197,6 +189,7 @@ partial class Program
 
             body.Controls.AddRange(new Control[] { details, btnCheck, prompt });
             dlg.Controls.AddRange(new Control[] { body, btnNo, btnYes });
+            ThemeManager.ApplyForm(dlg);
             dlg.AcceptButton = btnYes;
             dlg.CancelButton = btnNo;
             ScaleDialog(dlg);
@@ -328,18 +321,15 @@ partial class Program
             dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
             dlg.MaximizeBox = false;
             dlg.MinimizeBox = false;
-            dlg.BackColor = Color.FromArgb(248, 250, 252);
             dlg.Icon = LoadAppIcon();
             dlg.RightToLeft = Ar ? RightToLeft.Yes : RightToLeft.No;
             dlg.RightToLeftLayout = Ar;
             dlg.HandleCreated += (s, e) => ApplyRoundedWindow(dlg);
 
-            Panel body = new Panel
+            ThemeSurfacePanel body = new ThemeSurfacePanel
             {
                 Location = new Point(16, 16),
                 Size = new Size(528, bodyHeight),
-                BackColor = Color.White,
-                BorderStyle = BorderStyle.FixedSingle
             };
 
             int y = 6;
@@ -353,7 +343,7 @@ partial class Program
                     UseMnemonic = false,
                     TextAlign = ContentAlignment.MiddleLeft,
                     RightToLeft = Ar ? RightToLeft.Yes : RightToLeft.No,
-                    Font = new Font("Tahoma", 9.75f)
+                    Font = new Font("Segoe UI", 9.5f)
                 });
                 y += 46;
             }
@@ -398,6 +388,7 @@ partial class Program
                 dlg.AcceptButton = btnOk;
             }
 
+            ThemeManager.ApplyForm(dlg);
             ScaleDialog(dlg);
 
             return dlg.ShowDialog(owner) == DialogResult.Yes;
@@ -478,6 +469,7 @@ partial class Program
         Application.SetCompatibleTextRenderingDefault(false);
 
         try { Ar = File.ReadAllText(DataFile("lang.txt")) == "ar"; } catch { }
+        ThemeManager.Current = LoadThemePreference();
 
         if (args.Length > 0)
         {
@@ -555,11 +547,11 @@ partial class Program
             dlg.ControlBox = false;
             dlg.ShowInTaskbar = owner == null;
             dlg.StartPosition = owner == null ? FormStartPosition.CenterScreen : FormStartPosition.CenterParent;
-            dlg.BackColor = Color.White;
             dlg.Icon = LoadAppIcon();
 
             dlg.Controls.Add(new Label { Text = message, Location = new Point(16, 14), Size = new Size(328, 24), TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 9.5f) });
             dlg.Controls.Add(new ProgressBar { Style = ProgressBarStyle.Marquee, Location = new Point(16, 48), Size = new Size(328, 18) });
+            ThemeManager.ApplyForm(dlg);
 
             worker.DoWork += (s, e) => work();
             worker.RunWorkerCompleted += (s, e) => { error = e.Error; done = true; dlg.Close(); };

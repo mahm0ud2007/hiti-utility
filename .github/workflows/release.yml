@@ -1,0 +1,33 @@
+name: Build and publish release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build release package
+        shell: pwsh
+        run: ./scripts/Build-Release.ps1 -OutputDirectory "$env:RUNNER_TEMP\hiti-release"
+
+      - name: Publish package and updater
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          make_latest: true
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            ${{ runner.temp }}\hiti-release\HiTiUtility.zip
+            ${{ runner.temp }}\hiti-release\Hiti.Setting.Update.exe

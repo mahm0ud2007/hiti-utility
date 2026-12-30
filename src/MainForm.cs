@@ -27,22 +27,21 @@ partial class Program
     {
         const int FormWidth = 664, RowHeight = 40, MaxRows = 6;
 
-        static readonly Color Ink = Color.FromArgb(15, 23, 42);
-        static readonly Color Muted = Color.FromArgb(71, 85, 105);
-        static readonly Color Back = Color.FromArgb(238, 242, 246);
-
         readonly Font _bold = new Font("Segoe UI", 9.5f, FontStyle.Bold);
         readonly Font _small = new Font("Segoe UI", 8.8f);
         readonly Font _badge = new Font("Segoe UI", 8f, FontStyle.Bold);
 
-        TableLayoutPanel _root, _titleRow, _diagRow, _printerPage, _setupPage;
-        Panel _listCard, _listClip;
+        TableLayoutPanel _root, _titleRow, _printerPage, _setupPage;
+        ThemeTableLayoutPanel _diagRow;
+        ThemeSurfacePanel _header, _listCard;
+        Panel _listClip;
         PrinterList _list;
         SlimScrollBar _scroll;
         bool _overflow; // Control.Visible is false until the form is shown, so keep our own flag.
-        Label _title, _info, _status, _diag, _groupPrint, _groupCare;
-        ModernButton _about, _refresh, _lang, _fix, _tabPrinter, _tabSetup,
+        Label _headerTitle, _headerSubtitle, _title, _info, _status, _diag, _groupPrint, _groupCare;
+        ModernButton _about, _refresh, _themeButton, _lang, _fix, _tabPrinter, _tabSetup,
             _open, _queue, _test, _guide, _clean, _cancel, _auto, _spooler, _default, _driver, _card, _report;
+        readonly ToolTip _themeTip = new ToolTip();
         Action _fixAction;
         bool _driverMissing;
 
@@ -54,7 +53,7 @@ partial class Program
             MaximizeBox = false;
             KeyPreview = true;
             Font = new Font("Segoe UI", 9.5f);
-            BackColor = Back;
+            BackColor = ThemeManager.Palette.Window;
             Icon = LoadAppIcon();
             HandleCreated += (s, e) => ApplyRoundedWindow(this);
 
@@ -77,9 +76,9 @@ partial class Program
 
         // ---------- layout ----------
 
-        static TableLayoutPanel Table(int height, params float[] columns)
+        static ThemeTableLayoutPanel Table(int height, params float[] columns)
         {
-            var t = new TableLayoutPanel { Height = S(height), Dock = DockStyle.Top, ColumnCount = columns.Length, RowCount = 1, Margin = new Padding(0) };
+            var t = new ThemeTableLayoutPanel { Height = S(height), Dock = DockStyle.Top, ColumnCount = columns.Length, RowCount = 1, Margin = new Padding(0) };
             // Positive = percentage of the free space, negative = fixed logical pixels.
             foreach (float c in columns)
                 t.ColumnStyles.Add(c > 0 ? new ColumnStyle(SizeType.Percent, c) : new ColumnStyle(SizeType.Absolute, S((int)-c)));
@@ -103,19 +102,23 @@ partial class Program
             _root = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Padding = new Padding(0, 0, 0, S(12)) };
             _root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(FormWidth)));
 
-            var header = new Panel { Height = S(60), Dock = DockStyle.Top, BackColor = Ink, Margin = new Padding(0) };
-            header.Controls.Add(new Label { Text = "HiTi CS-2xx Utility", AutoSize = true, Location = new Point(S(18), S(9)), Font = new Font("Segoe UI", 12f, FontStyle.Bold), ForeColor = Color.White });
-            header.Controls.Add(new Label { Text = "Sentafe Technology - Mahmoud Mostafa", AutoSize = true, Location = new Point(S(19), S(34)), Font = new Font("Segoe UI", 8.5f), ForeColor = Color.FromArgb(148, 163, 184) });
+            _header = new ThemeSurfacePanel { Height = S(60), Dock = DockStyle.Top, Margin = new Padding(0), BottomBorderOnly = true };
+            _headerTitle = new Label { Text = "HiTi CS-2xx Utility", AutoSize = true, Location = new Point(S(18), S(9)), Font = new Font("Segoe UI", 12f, FontStyle.Bold) };
+            _headerSubtitle = new Label { Text = "Sentafe Technology - Mahmoud Mostafa", AutoSize = true, Location = new Point(S(19), S(34)), Font = new Font("Segoe UI", 8.5f) };
+            _header.Controls.AddRange(new Control[] { _headerTitle, _headerSubtitle });
 
-            _titleRow = Table(38, 100, -108, -116, -108);
+            _titleRow = Table(38, 100, -108, -108, -40, -108);
             _titleRow.Padding = new Padding(S(16), S(4), S(16), 0);
-            _title = Text_(new Font("Segoe UI", 10f, FontStyle.Bold), Ink);
+            _title = Text_(new Font("Segoe UI", 10f, FontStyle.Bold), ThemeManager.Palette.Title);
             _about = Button_(ButtonGlyph.None, () => ShowAbout());
             _refresh = Button_(ButtonGlyph.None, () => Reload());
+            _themeButton = Button_(ButtonGlyph.Moon, ToggleTheme);
+            _themeButton.CornerRadius = 7;
+            _themeButton.Margin = new Padding(S(4), S(1), S(4), S(1));
             _lang = Button_(ButtonGlyph.None, ToggleLanguage);
-            _titleRow.Controls.AddRange(new Control[] { _title, _about, _refresh, _lang });
+            _titleRow.Controls.AddRange(new Control[] { _title, _about, _refresh, _themeButton, _lang });
 
-            _listCard = new Panel { Dock = DockStyle.Top, BackColor = Color.White, Margin = new Padding(S(20), S(4), S(20), 0), Padding = new Padding(S(8)) };
+            _listCard = new ThemeSurfacePanel { Dock = DockStyle.Top, Margin = new Padding(S(20), S(4), S(20), 0), Padding = new Padding(S(8)) };
             _list = new PrinterList { DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = S(RowHeight), BorderStyle = BorderStyle.None, IntegralHeight = false };
             _list.DrawItem += DrawPrinter;
             _list.SelectedIndexChanged += (s, e) => Sync();
@@ -132,15 +135,16 @@ partial class Program
 
             var infoRow = Table(30, 60, 40);
             infoRow.Padding = new Padding(S(20), S(4), S(20), 0);
-            _info = Text_(_small, Muted);
-            _status = Text_(_small, Muted);
+            _info = Text_(_small, ThemeManager.Palette.Muted);
+            _status = Text_(_small, ThemeManager.Palette.Muted);
             _status.TextAlign = ContentAlignment.MiddleRight;
             infoRow.Controls.AddRange(new Control[] { _info, _status });
 
             _diagRow = Table(40, 100, -170);
+            _diagRow.DrawBorder = true;
             _diagRow.Margin = new Padding(S(20), S(4), S(20), 0);
             _diagRow.Padding = new Padding(S(4), 0, 0, 0);
-            _diag = Text_(_small, Ink);
+            _diag = Text_(_small, ThemeManager.Palette.Text);
             _fix = Button_(ButtonGlyph.None, () => { if (_fixAction != null) _fixAction(); });
             _fix.ApplyPrimaryStyle();
             _diagRow.Controls.AddRange(new Control[] { _diag, _fix });
@@ -164,13 +168,13 @@ partial class Program
             _card = Button_(ButtonGlyph.DownloadApp, () => InstallEmbeddedCardDesiree(this));
             _report = Button_(ButtonGlyph.TestPage, () => SaveReport(this));
 
-            _groupPrint = Text_(_bold, Muted);
-            _groupCare = Text_(_bold, Muted);
+            _groupPrint = Text_(_bold, ThemeManager.Palette.Muted);
+            _groupCare = Text_(_bold, ThemeManager.Palette.Muted);
             _printerPage = Page(204, _groupPrint, new[] { _open, _queue, _test }, _groupCare, new[] { _guide, _clean, _cancel, _auto, _spooler, _default });
             _setupPage = Page(204, null, new[] { _driver, _card, _report }, null, new ModernButton[0]);
             _setupPage.Visible = false;
 
-            _root.Controls.AddRange(new Control[] { header, _titleRow, _listCard, infoRow, _diagRow, tabs, _printerPage, _setupPage });
+            _root.Controls.AddRange(new Control[] { _header, _titleRow, _listCard, infoRow, _diagRow, tabs, _printerPage, _setupPage });
             Controls.Add(_root);
         }
 
@@ -210,6 +214,7 @@ partial class Program
             if (setup) { _tabSetup.ApplyPrimaryStyle(); _tabPrinter.ApplyNormalStyle(); }
             else { _tabPrinter.ApplyPrimaryStyle(); _tabSetup.ApplyNormalStyle(); }
             FitWindow();
+            ApplyTheme();
         }
 
         // The list grows with the number of printers, then scrolls once the screen or MaxRows is reached.
@@ -293,8 +298,9 @@ partial class Program
 
             bool bad = !has || broken || _driverMissing;
             bool warn = !bad && (HasUnknownDiagnostic(p) || (p.JobCount.HasValue && p.JobCount.Value > 0));
-            _diagRow.BackColor = bad ? Color.FromArgb(254, 226, 226) : warn ? Color.FromArgb(254, 243, 199) : Color.FromArgb(204, 251, 241);
-            _diag.ForeColor = bad ? Color.FromArgb(153, 27, 27) : warn ? Color.FromArgb(146, 64, 14) : Color.FromArgb(15, 118, 110);
+            ThemePalette palette = ThemeManager.Palette;
+            _diagRow.BackColor = bad ? palette.DangerFill : warn ? palette.WarningFill : palette.SuccessFill;
+            _diag.ForeColor = bad ? palette.DangerText : warn ? palette.WarningText : palette.SuccessText;
             _list.Invalidate();
         }
 
@@ -302,6 +308,10 @@ partial class Program
         {
             _fix.Text = text;
             _fixAction = action;
+            if (string.Equals(text, T("Check again", "افحص تاني"), StringComparison.Ordinal))
+                _fix.ApplySoftDangerStyle();
+            else
+                _fix.ApplyPrimaryStyle();
             _fix.Invalidate();
         }
 
@@ -313,19 +323,24 @@ partial class Program
         {
             if (e.Index < 0) return;
             var item = (PrinterInfo)_list.Items[e.Index];
+            ThemePalette palette = ThemeManager.Palette;
             bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-            Color fg = item.IsIncompleteDriver ? Color.FromArgb(146, 64, 14) : item.IsOffline ? Color.FromArgb(153, 27, 27) : Color.FromArgb(15, 118, 110);
-            Color fill = item.IsIncompleteDriver ? Color.FromArgb(254, 243, 199) : item.IsOffline ? Color.FromArgb(254, 226, 226) : Color.FromArgb(204, 251, 241);
+            Color fg = item.IsIncompleteDriver ? palette.WarningText : item.IsOffline ? palette.DangerText : palette.SuccessText;
+            Color fill = item.IsIncompleteDriver ? palette.WarningFill : item.IsOffline ? palette.OfflineFill : palette.SuccessFill;
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var back = new SolidBrush(selected ? Color.FromArgb(226, 232, 240) : Color.White)) g.FillRectangle(back, e.Bounds);
-            using (var dot = new SolidBrush(fg)) g.FillEllipse(dot, e.Bounds.X + S(10), e.Bounds.Y + S(15), S(10), S(10));
+            using (var back = new SolidBrush(selected ? palette.Selection : palette.Surface)) g.FillRectangle(back, e.Bounds);
+            Color indicator = item.IsIncompleteDriver ? palette.WarningIndicator : item.IsOffline ? palette.DangerIndicator : palette.SuccessIndicator;
+            using (var dot = new SolidBrush(indicator))
+            {
+                g.FillEllipse(dot, e.Bounds.X + S(10), e.Bounds.Y + S(15), S(10), S(10));
+            }
             var badge = new Rectangle(e.Bounds.Right - S(96), e.Bounds.Y + S(9), S(84), S(22));
             using (GraphicsPath path = CreateRoundedPath(badge, S(11)))
             using (var brush = new SolidBrush(fill)) g.FillPath(brush, path);
             const TextFormatFlags middle = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
             TextRenderer.DrawText(g, item.StatusText, _badge, badge, fg, middle | TextFormatFlags.HorizontalCenter);
-            TextRenderer.DrawText(g, item.ToString(), _bold, new Rectangle(e.Bounds.X + S(28), e.Bounds.Y, e.Bounds.Width - S(134), e.Bounds.Height), Ink, middle | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(g, item.ToString(), _bold, new Rectangle(e.Bounds.X + S(28), e.Bounds.Y, e.Bounds.Width - S(134), e.Bounds.Height), palette.Text, middle | TextFormatFlags.EndEllipsis);
         }
 
         // ---------- language and refresh ----------
@@ -344,6 +359,60 @@ partial class Program
             _root.RightToLeft = Ar ? RightToLeft.Yes : RightToLeft.No;
             _list.RightToLeft = RightToLeft.No;
             ShowPage(_setupPage.Visible && Visible);
+        }
+
+        void ApplyTheme()
+        {
+            ThemePalette palette = ThemeManager.Palette;
+            ThemeManager.ApplyControls(this);
+            BackColor = palette.Window;
+            _root.BackColor = palette.Window;
+            _header.BackColor = palette.Surface;
+            _headerTitle.ForeColor = palette.Title;
+            _headerSubtitle.ForeColor = palette.Muted;
+            _title.ForeColor = palette.Title;
+            _info.ForeColor = palette.Muted;
+            _status.ForeColor = palette.Muted;
+            _groupPrint.ForeColor = palette.Muted;
+            _groupCare.ForeColor = palette.Muted;
+            _titleRow.BackColor = palette.Window;
+            _listCard.BackColor = palette.Surface;
+            _listClip.BackColor = palette.Surface;
+            _list.BackColor = palette.Surface;
+            _list.ForeColor = palette.Text;
+            _scroll.BackColor = palette.Surface;
+
+            PrinterInfo selected = Selected;
+            bool broken = selected == null || selected.IsOffline || selected.IsIncompleteDriver || _driverMissing;
+            bool warning = !broken && (HasUnknownDiagnostic(selected) ||
+                (selected.JobCount.HasValue && selected.JobCount.Value > 0));
+            _diagRow.BackColor = broken ? palette.DangerFill : warning ? palette.WarningFill : palette.SuccessFill;
+            _diag.ForeColor = broken ? palette.DangerText : warning ? palette.WarningText : palette.SuccessText;
+
+            ModernButton[] buttons =
+            {
+                _about, _refresh, _themeButton, _lang, _fix, _tabPrinter, _tabSetup,
+                _open, _queue, _test, _guide, _clean, _cancel, _auto, _spooler,
+                _default, _driver, _card, _report
+            };
+            foreach (ModernButton button in buttons) button.ApplyTheme();
+
+            bool dark = ThemeManager.Current == AppTheme.Dark;
+            _themeButton.Glyph = dark ? ButtonGlyph.Sun : ButtonGlyph.Moon;
+            _themeButton.AccessibleName = dark
+                ? T("Switch to Light Mode", "التبديل إلى الوضع الفاتح")
+                : T("Switch to Dark Mode", "التبديل إلى الوضع الداكن");
+            _themeTip.SetToolTip(_themeButton, _themeButton.AccessibleName);
+            _scroll.Invalidate();
+            _list.Invalidate();
+            _root.Invalidate(true);
+        }
+
+        void ToggleTheme()
+        {
+            ThemeManager.Current = ThemeManager.Current == AppTheme.Dark ? AppTheme.Light : AppTheme.Dark;
+            SaveThemePreference(ThemeManager.Current);
+            ApplyTheme();
         }
 
         void ToggleLanguage()

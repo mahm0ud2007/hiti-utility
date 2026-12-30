@@ -29,7 +29,9 @@ enum ButtonGlyph
     Refresh,
     DownloadApp,
     CloseCircle,
-    Wrench
+    Wrench,
+    Moon,
+    Sun
 }
 
 class PrinterInfo
@@ -80,7 +82,6 @@ class ModernButton : Button
 
     private bool _hovered;
     private bool _pressed;
-    private Point _mousePos = new Point(-200, -200);
 
     public ModernButton()
     {
@@ -88,61 +89,69 @@ class ModernButton : Button
         FlatAppearance.BorderSize = 0;
         Cursor = Cursors.Hand;
         DoubleBuffered = true;
-
-        NormalFill = Color.FromArgb(255, 255, 255);
-        HoverFill = Color.FromArgb(241, 245, 249);
-        PressFill = Color.FromArgb(226, 232, 240);
-        BorderColor = Color.FromArgb(30, 41, 59);
-        ForeColor = Color.FromArgb(15, 23, 42);
+        ApplyTheme();
     }
 
     public void ApplyPrimaryStyle()
     {
         IsPrimary = true;
         IsDanger = false;
-        NormalFill = Color.FromArgb(15, 23, 42);
-        HoverFill = Color.FromArgb(30, 41, 59);
-        PressFill = Color.FromArgb(13, 148, 136);
-        BorderColor = Color.FromArgb(15, 23, 42);
-        ForeColor = Color.White;
-        Invalidate();
+        ApplyTheme();
     }
 
     public void ApplyNormalStyle()
     {
         IsPrimary = false;
         IsDanger = false;
-        NormalFill = Color.White;
-        HoverFill = Color.FromArgb(241, 245, 249);
-        PressFill = Color.FromArgb(226, 232, 240);
-        BorderColor = Color.FromArgb(30, 41, 59);
-        ForeColor = Color.FromArgb(15, 23, 42);
-        Invalidate();
+        ApplyTheme();
     }
 
     public void ApplySoftDangerStyle()
     {
         IsPrimary = false;
         IsDanger = true;
-        NormalFill = Color.FromArgb(255, 255, 255);
-        HoverFill = Color.FromArgb(254, 226, 226);
-        PressFill = Color.FromArgb(254, 202, 202);
-        BorderColor = Color.FromArgb(185, 28, 28);
-        ForeColor = Color.FromArgb(153, 27, 27);
+        ApplyTheme();
+    }
+
+    public void ApplyTheme()
+    {
+        ThemePalette palette = ThemeManager.Palette;
+        if (IsPrimary)
+        {
+            NormalFill = palette.Primary;
+            HoverFill = palette.PrimaryHover;
+            PressFill = palette.PrimaryHover;
+            BorderColor = palette.Primary;
+            ForeColor = palette.PrimaryText;
+        }
+        else if (IsDanger)
+        {
+            NormalFill = palette.DangerFill;
+            HoverFill = palette.DangerHover;
+            PressFill = palette.DangerHover;
+            BorderColor = palette.DangerBorder;
+            ForeColor = palette.DangerText;
+        }
+        else
+        {
+            NormalFill = palette.Button;
+            HoverFill = palette.ButtonHover;
+            PressFill = palette.ButtonPressed;
+            BorderColor = palette.ButtonBorder;
+            ForeColor = palette.Text;
+        }
         Invalidate();
     }
 
     protected override void OnMouseEnter(EventArgs e)
     {
         _hovered = true;
-        _mousePos = PointToClient(Cursor.Position);
         Invalidate();
         base.OnMouseEnter(e);
     }
 
     protected override void OnMouseMove(MouseEventArgs mevent)
     {
-        _mousePos = mevent.Location;
         if (_hovered) Invalidate();
         base.OnMouseMove(mevent);
     }
@@ -151,7 +160,6 @@ class ModernButton : Button
     {
         _hovered = false;
         _pressed = false;
-        _mousePos = new Point(-200, -200);
         Invalidate();
         base.OnMouseLeave(e);
     }
@@ -161,7 +169,6 @@ class ModernButton : Button
         if (mevent.Button == MouseButtons.Left)
         {
             _pressed = true;
-            _mousePos = mevent.Location;
             Invalidate();
         }
         base.OnMouseDown(mevent);
@@ -170,7 +177,6 @@ class ModernButton : Button
     protected override void OnMouseUp(MouseEventArgs mevent)
     {
         _pressed = false;
-        _mousePos = mevent.Location;
         Invalidate();
         base.OnMouseUp(mevent);
     }
@@ -304,49 +310,41 @@ class ModernButton : Button
                     g.DrawLine(pen, r.X + 3.0f, r.Y + 13.2f, r.Right - 3.0f, r.Y + 13.2f);
                     break;
                 }
-            }
-        }
-    }
-
-    private void DrawMouseSpotlight(Graphics g, GraphicsPath clipPath)
-    {
-        if (!_hovered || !Enabled) return;
-
-        int radius = Math.Max(Width, Height) / 2 + 18;
-        Rectangle glowBounds = new Rectangle(_mousePos.X - radius, _mousePos.Y - radius, radius * 2, radius * 2);
-
-        Color centerColor = IsPrimary
-            ? Color.FromArgb(_pressed ? 95 : 68, 45, 212, 191)
-            : (IsDanger
-                ? Color.FromArgb(_pressed ? 85 : 58, 239, 68, 68)
-                : Color.FromArgb(_pressed ? 90 : 62, 15, 118, 110));
-
-        GraphicsState state = g.Save();
-        try
-        {
-            g.SetClip(clipPath, CombineMode.Intersect);
-            using (GraphicsPath glowPath = new GraphicsPath())
-            {
-                glowPath.AddEllipse(glowBounds);
-                using (PathGradientBrush pgb = new PathGradientBrush(glowPath))
+                case ButtonGlyph.Moon:
                 {
-                    pgb.CenterColor = centerColor;
-                    pgb.SurroundColors = new Color[] { Color.FromArgb(0, centerColor) };
-                    g.FillPath(pgb, glowPath);
+                    using (GraphicsPath moon = new GraphicsPath())
+                    {
+                        moon.AddBezier(cx + 2f, cy - 6f, cx - 7f, cy - 4f, cx - 7f, cy + 4f, cx + 2f, cy + 6f);
+                        moon.AddBezier(cx + 2f, cy + 6f, cx - 1f, cy + 3f, cx - 1f, cy - 3f, cx + 2f, cy - 6f);
+                        g.DrawPath(pen, moon);
+                    }
+                    break;
+                }
+                case ButtonGlyph.Sun:
+                {
+                    g.DrawEllipse(pen, cx - 3f, cy - 3f, 6f, 6f);
+                    for (int i = 0; i < 8; i++)
+                    {
+                        double angle = i * Math.PI / 4;
+                        float inner = 5f, outer = 7.5f;
+                        g.DrawLine(pen,
+                            cx + (float)Math.Cos(angle) * inner,
+                            cy + (float)Math.Sin(angle) * inner,
+                            cx + (float)Math.Cos(angle) * outer,
+                            cy + (float)Math.Sin(angle) * outer);
+                    }
+                    break;
                 }
             }
-        }
-        finally
-        {
-            g.Restore(state);
         }
     }
 
     protected override void OnPaint(PaintEventArgs pevent)
     {
         Graphics g = pevent.Graphics;
+        ThemePalette palette = ThemeManager.Palette;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(Parent != null ? Parent.BackColor : Color.FromArgb(238, 242, 246));
+        g.Clear(Parent != null ? Parent.BackColor : palette.Window);
 
         int offsetY = (_hovered && Enabled && !_pressed) ? -1 : 0;
         Rectangle rect = offsetY == 0
@@ -354,34 +352,19 @@ class ModernButton : Button
             : new Rectangle(0, 0, Width - 1, Height - 2);
 
         Color fill = !Enabled
-            ? Color.FromArgb(226, 232, 240)
+            ? palette.DisabledFill
             : (_pressed ? PressFill : (_hovered ? HoverFill : NormalFill));
         Color border = !Enabled
-            ? Color.FromArgb(203, 213, 225)
-            : (_hovered && !IsPrimary ? (IsDanger ? Color.FromArgb(153, 27, 27) : Color.FromArgb(13, 148, 136)) : BorderColor);
-        Color text = !Enabled ? Color.FromArgb(148, 163, 184) : ForeColor;
-
-        if (_hovered && Enabled)
-        {
-            Rectangle shadowRect = new Rectangle(rect.X, rect.Y + 2, rect.Width, rect.Height);
-            using (GraphicsPath shadowPath = Program.CreateRoundedPath(shadowRect, CornerRadius))
-            using (SolidBrush shadowBrush = new SolidBrush(Color.FromArgb(24, 15, 23, 42)))
-                g.FillPath(shadowBrush, shadowPath);
-        }
+            ? palette.DisabledBorder
+            : BorderColor;
+        Color text = !Enabled ? palette.DisabledText : ForeColor;
 
         using (GraphicsPath path = Program.CreateRoundedPath(rect, CornerRadius))
         using (SolidBrush brush = new SolidBrush(fill))
-        using (Pen pen = new Pen(border, IsPrimary ? 1.5f : (_hovered ? 1.5f : 1.25f)))
+        using (Pen pen = new Pen(border, 1f))
         {
             g.FillPath(brush, path);
-            DrawMouseSpotlight(g, path);
             g.DrawPath(pen, path);
-
-            if (IsPrimary && Enabled)
-            {
-                using (SolidBrush accent = new SolidBrush(Color.FromArgb(45, 212, 191)))
-                    g.FillRectangle(accent, rect.X + 8, rect.Y + 1, rect.Width - 16, 3);
-            }
         }
 
         Rectangle textRect = new Rectangle(0, rect.Y, Width, rect.Height);
@@ -432,7 +415,7 @@ class SlimScrollBar : Control
         _list = list;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         SetStyle(ControlStyles.Selectable, false);
-        BackColor = Color.White;
+        BackColor = ThemeManager.Palette.Surface;
         Cursor = Cursors.Hand;
     }
 
@@ -458,18 +441,19 @@ class SlimScrollBar : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        ThemePalette palette = ThemeManager.Palette;
         Graphics g = e.Graphics;
         g.Clear(BackColor);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using (GraphicsPath track = Program.CreateRoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), Width / 2))
-        using (SolidBrush brush = new SolidBrush(Color.FromArgb(238, 242, 246)))
+        using (SolidBrush brush = new SolidBrush(palette.ScrollTrack))
             g.FillPath(brush, track);
 
         Rectangle thumb = Thumb();
         thumb.Width -= 1;
         thumb.Height -= 1;
-        Color color = _dragging ? Color.FromArgb(13, 148, 136)
-            : _hover ? Color.FromArgb(71, 85, 105) : Color.FromArgb(148, 163, 184);
+        Color color = _dragging ? palette.Primary
+            : _hover ? palette.ScrollThumbHover : palette.ScrollThumb;
         using (GraphicsPath path = Program.CreateRoundedPath(thumb, Width / 2))
         using (SolidBrush brush = new SolidBrush(color))
             g.FillPath(brush, path);
