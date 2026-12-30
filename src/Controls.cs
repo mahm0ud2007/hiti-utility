@@ -771,12 +771,20 @@ class PrinterList : ListBox
     {
         base.WndProc(ref m);
         // WM_KEYDOWN, WM_VSCROLL, WM_MOUSEWHEEL, WM_MOUSEMOVE (drag-scrolling)
-        if (Scrolled != null)
+        if (Scrolled == null) return;
+
+        bool scrollMessage = m.Msg == 0x0100 || m.Msg == 0x0115 || m.Msg == 0x020A;
+        if (scrollMessage)
+        {
+            _lastReportedTopIndex = TopIndex;
+            Scrolled(this, EventArgs.Empty);
+            return;
+        }
+
+        if (m.Msg == 0x0200)
         {
             int topIndex = TopIndex;
-            bool scrollMessage = m.Msg == 0x0100 || m.Msg == 0x0115 || m.Msg == 0x020A;
-            bool dragScroll = m.Msg == 0x0200 && topIndex != _lastReportedTopIndex;
-            if (scrollMessage || dragScroll)
+            if (topIndex != _lastReportedTopIndex)
             {
                 _lastReportedTopIndex = topIndex;
                 Scrolled(this, EventArgs.Empty);
