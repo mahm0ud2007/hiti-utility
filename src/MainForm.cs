@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -520,7 +521,7 @@ partial class Program
             Bitmap image = null;
             try
             {
-                image = new Bitmap(ClientSize.Width, ClientSize.Height);
+                image = new Bitmap(ClientSize.Width, ClientSize.Height, PixelFormat.Format32bppArgb);
                 DrawToBitmap(image, new Rectangle(Point.Empty, ClientSize));
                 return image;
             }

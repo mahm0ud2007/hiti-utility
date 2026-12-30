@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Drawing.Printing;
 using System.Globalization;
 using System.IO;
@@ -518,11 +519,22 @@ class ModernButton : Button
 class ThemeTransitionOverlay : Control
 {
     private const int DurationMs = 400;
+    private const float FeatherWidth = 12f;
+    private const int WsExLayered = 0x00080000;
+    private const uint UlwAlpha = 0x00000002;
+    private const byte AcSrcAlpha = 0x01;
     private readonly Bitmap _source;
     private readonly Point _origin;
     private readonly Timer _timer;
+    private readonly int _width;
+    private readonly int _height;
+    private readonly byte[] _sourcePixels;
+    private readonly byte[] _layerPixels;
     private long _startedAt;
-    private Region _clipRegion;
+    private IntPtr _memoryDc;
+    private IntPtr _dibBitmap;
+    private IntPtr _previousBitmap;
+    private IntPtr _dibPixels;
 
     public event EventHandler Completed;
     public event Action<Exception> Failed;
@@ -531,77 +543,169 @@ class ThemeTransitionOverlay : Control
     {
         _source = source;
         _origin = origin;
+        _width = source.Width;
+        _height = source.Height;
+        _sourcePixels = ReadSourcePixels(source);
+        _layerPixels = new byte[_sourcePixels.Length];
         TabStop = false;
         Margin = Padding.Empty;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
-            ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            ControlStyles.ResizeRedraw, true);
         SetStyle(ControlStyles.Selectable, false);
         _timer = new Timer { Interval = 15 };
         _timer.Tick += (s, e) =>
         {
             long elapsed = (Stopwatch.GetTimestamp() - _startedAt) * 1000L / Stopwatch.Frequency;
-            if (elapsed >= DurationMs)
+            double progress = Math.Min(1d, Math.Max(0d, elapsed / (double)DurationMs));
+            try
             {
-                _timer.Stop();
-                EventHandler completed = Completed;
-                if (completed != null) completed(this, EventArgs.Empty);
-            }
-            else
-            {
-                try
+                DrawLayer(progress);
+                if (progress >= 1d)
                 {
-                    UpdateClip();
-                    Invalidate();
+                    _timer.Stop();
+                    EventHandler completed = Completed;
+                    if (completed != null) completed(this, EventArgs.Empty);
                 }
-                catch (ArgumentException ex) { RaiseFailure(ex); }
-                catch (ExternalException ex) { RaiseFailure(ex); }
-                catch (InvalidOperationException ex) { RaiseFailure(ex); }
-                catch (OutOfMemoryException ex) { RaiseFailure(ex); }
             }
+            catch (ArgumentException ex) { RaiseFailure(ex); }
+            catch (ExternalException ex) { RaiseFailure(ex); }
+            catch (InvalidOperationException ex) { RaiseFailure(ex); }
+            catch (OutOfMemoryException ex) { RaiseFailure(ex); }
         };
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            CreateParams parameters = base.CreateParams;
+            parameters.ExStyle |= WsExLayered;
+            return parameters;
+        }
     }
 
     public void Start()
     {
         _startedAt = Stopwatch.GetTimestamp();
-        UpdateClip();
+        DrawLayer(0d);
         _timer.Start();
-        Invalidate();
     }
 
-    private void UpdateClip()
+    private static byte[] ReadSourcePixels(Bitmap source)
     {
-        Rectangle bounds = ClientRectangle;
-        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+        int rowBytes = source.Width * 4;
+        byte[] pixels = new byte[rowBytes * source.Height];
+        BitmapData data = source.LockBits(new Rectangle(0, 0, source.Width, source.Height),
+            ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        try
+        {
+            for (int y = 0; y < source.Height; y++)
+            {
+                IntPtr row = IntPtr.Add(data.Scan0, y * data.Stride);
+                Marshal.Copy(row, pixels, y * rowBytes, rowBytes);
+            }
+        }
+        finally { source.UnlockBits(data); }
+        return pixels;
+    }
 
-        double elapsed = (Stopwatch.GetTimestamp() - _startedAt) * 1000d / Stopwatch.Frequency;
-        double progress = Math.Min(1d, Math.Max(0d, elapsed / DurationMs));
+    private void DrawLayer(double progress)
+    {
+        if (ClientSize.Width != _width || ClientSize.Height != _height)
+            throw new InvalidOperationException("The theme transition overlay no longer matches its captured frame.");
+        EnsureLayeredSurface();
+
         double eased = progress < 0.5d
             ? 2d * progress * progress
             : 1d - Math.Pow(-2d * progress + 2d, 2d) / 2d;
-        double farX = Math.Max(_origin.X, bounds.Width - _origin.X);
-        double farY = Math.Max(_origin.Y, bounds.Height - _origin.Y);
-        float radius = (float)(Math.Sqrt(farX * farX + farY * farY) + 1d) * (float)eased;
+        double farX = Math.Max(_origin.X, _width - _origin.X);
+        double farY = Math.Max(_origin.Y, _height - _origin.Y);
+        float maxRadius = (float)Math.Sqrt(farX * farX + farY * farY);
+        float radius = (maxRadius + FeatherWidth) * (float)eased;
+        float innerRadius = Math.Max(0f, radius - FeatherWidth / 2f);
+        float outerRadius = radius + FeatherWidth / 2f;
+        float innerSquared = innerRadius * innerRadius;
+        float outerSquared = outerRadius * outerRadius;
 
-        Region clip = new Region(bounds);
-        bool assigned = false;
+        for (int y = 0; y < _height; y++)
+        {
+            float dy = y + 0.5f - _origin.Y;
+            int row = y * _width * 4;
+            for (int x = 0; x < _width; x++)
+            {
+                float dx = x + 0.5f - _origin.X;
+                float distanceSquared = dx * dx + dy * dy;
+                byte opacity;
+                if (distanceSquared <= innerSquared)
+                    opacity = 0;
+                else if (distanceSquared >= outerSquared)
+                    opacity = 255;
+                else
+                {
+                    float amount = ((float)Math.Sqrt(distanceSquared) - innerRadius) / FeatherWidth;
+                    float smooth = amount * amount * (3f - 2f * amount);
+                    opacity = (byte)(255f * Math.Max(0f, Math.Min(1f, smooth)));
+                }
+
+                int index = row + x * 4;
+                int alpha = opacity * _sourcePixels[index + 3] / 255;
+                _layerPixels[index] = (byte)(_sourcePixels[index] * alpha / 255);
+                _layerPixels[index + 1] = (byte)(_sourcePixels[index + 1] * alpha / 255);
+                _layerPixels[index + 2] = (byte)(_sourcePixels[index + 2] * alpha / 255);
+                _layerPixels[index + 3] = (byte)alpha;
+            }
+        }
+
+        Marshal.Copy(_layerPixels, 0, _dibPixels, _layerPixels.Length);
+        UpdateLayeredWindowSurface();
+    }
+
+    private void EnsureLayeredSurface()
+    {
+        if (_memoryDc != IntPtr.Zero) return;
+        if (!IsHandleCreated) throw new InvalidOperationException("The theme transition overlay has no window handle.");
+
+        IntPtr screenDc = GetDC(IntPtr.Zero);
+        if (screenDc == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
         try
         {
-            using (GraphicsPath reveal = new GraphicsPath())
-            {
-                reveal.AddEllipse(_origin.X - radius, _origin.Y - radius, radius * 2f, radius * 2f);
-                clip.Exclude(reveal);
-            }
-            Region previous = _clipRegion;
-            Region = clip;
-            _clipRegion = clip;
-            assigned = true;
-            if (previous != null) previous.Dispose();
+            _memoryDc = CreateCompatibleDC(screenDc);
+            if (_memoryDc == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+
+            BitmapInfo info = new BitmapInfo();
+            info.Header.Size = Marshal.SizeOf(typeof(BitmapInfoHeader));
+            info.Header.Width = _width;
+            info.Header.Height = -_height;
+            info.Header.Planes = 1;
+            info.Header.BitCount = 32;
+            info.Header.Compression = 0;
+            info.Header.SizeImage = _width * _height * 4;
+            _dibBitmap = CreateDIBSection(screenDc, ref info, 0, out _dibPixels, IntPtr.Zero, 0);
+            if (_dibBitmap == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+
+            _previousBitmap = SelectObject(_memoryDc, _dibBitmap);
+            if (_previousBitmap == IntPtr.Zero || _previousBitmap == new IntPtr(-1))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
         }
-        finally
+        finally { ReleaseDC(IntPtr.Zero, screenDc); }
+    }
+
+    private void UpdateLayeredWindowSurface()
+    {
+        // Keep the child window at the parent's client origin.
+        NativePoint destination = new NativePoint();
+        NativePoint source = new NativePoint();
+        NativeSize size = new NativeSize { Width = _width, Height = _height };
+        BlendFunction blend = new BlendFunction
         {
-            if (!assigned) clip.Dispose();
-        }
+            BlendOp = 0,
+            BlendFlags = 0,
+            SourceConstantAlpha = 255,
+            AlphaFormat = AcSrcAlpha
+        };
+        if (!UpdateLayeredWindow(Handle, IntPtr.Zero, ref destination, ref size,
+            _memoryDc, ref source, 0, ref blend, UlwAlpha))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
@@ -610,26 +714,6 @@ class ThemeTransitionOverlay : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        Rectangle bounds = ClientRectangle;
-        if (bounds.Width <= 0 || bounds.Height <= 0) return;
-
-        try { e.Graphics.DrawImageUnscaled(_source, 0, 0); }
-        catch (ArgumentException ex)
-        {
-            RaiseFailure(ex);
-        }
-        catch (ExternalException ex)
-        {
-            RaiseFailure(ex);
-        }
-        catch (InvalidOperationException ex)
-        {
-            RaiseFailure(ex);
-        }
-        catch (OutOfMemoryException ex)
-        {
-            RaiseFailure(ex);
-        }
     }
 
     private void RaiseFailure(Exception exception)
@@ -649,21 +733,106 @@ class ThemeTransitionOverlay : Control
         base.WndProc(ref m);
     }
 
+    private void ReleaseLayeredSurface()
+    {
+        if (_memoryDc != IntPtr.Zero)
+        {
+            if (_previousBitmap != IntPtr.Zero)
+                SelectObject(_memoryDc, _previousBitmap);
+            if (_dibBitmap != IntPtr.Zero)
+                DeleteObject(_dibBitmap);
+            DeleteDC(_memoryDc);
+        }
+        _memoryDc = IntPtr.Zero;
+        _dibBitmap = IntPtr.Zero;
+        _previousBitmap = IntPtr.Zero;
+        _dibPixels = IntPtr.Zero;
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
             _timer.Stop();
             _timer.Dispose();
+            ReleaseLayeredSurface();
             _source.Dispose();
-            if (_clipRegion != null)
-            {
-                _clipRegion.Dispose();
-                _clipRegion = null;
-            }
         }
         base.Dispose(disposing);
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeSize
+    {
+        public int Width;
+        public int Height;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    private struct BlendFunction
+    {
+        public byte BlendOp;
+        public byte BlendFlags;
+        public byte SourceConstantAlpha;
+        public byte AlphaFormat;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BitmapInfoHeader
+    {
+        public int Size;
+        public int Width;
+        public int Height;
+        public short Planes;
+        public short BitCount;
+        public int Compression;
+        public int SizeImage;
+        public int XPelsPerMeter;
+        public int YPelsPerMeter;
+        public int ColorsUsed;
+        public int ColorsImportant;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BitmapInfo
+    {
+        public BitmapInfoHeader Header;
+        public uint Color;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr GetDC(IntPtr window);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern int ReleaseDC(IntPtr window, IntPtr deviceContext);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool UpdateLayeredWindow(IntPtr window, IntPtr destinationDc,
+        ref NativePoint destination, ref NativeSize size, IntPtr sourceDc, ref NativePoint source,
+        uint colorKey, ref BlendFunction blend, uint flags);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    private static extern IntPtr CreateCompatibleDC(IntPtr deviceContext);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    private static extern bool DeleteDC(IntPtr deviceContext);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    private static extern IntPtr CreateDIBSection(IntPtr deviceContext, ref BitmapInfo bitmapInfo,
+        uint usage, out IntPtr bits, IntPtr section, uint offset);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    private static extern IntPtr SelectObject(IntPtr deviceContext, IntPtr value);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    private static extern bool DeleteObject(IntPtr value);
 }
 
 static class SpotlightRenderer

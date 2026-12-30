@@ -20,8 +20,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Sentafe Tech - Mahmoud Mostafa")]
 [assembly: AssemblyCopyright("Copyright © 2026 Mahmoud Mostafa")]
 [assembly: AssemblyDescription("Quick Printing Preferences and maintenance utility for HiTi CS-2 card printers.")]
-[assembly: AssemblyVersion("1.16.5.0")]
-[assembly: AssemblyFileVersion("1.16.5.0")]
+[assembly: AssemblyVersion("1.16.6.0")]
+[assembly: AssemblyFileVersion("1.16.6.0")]
 [assembly: ComVisible(false)]
 
 partial class Program
