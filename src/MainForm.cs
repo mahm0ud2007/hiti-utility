@@ -673,6 +673,7 @@ partial class Program
             daily.Tick += (s, e) => CheckForUpdate(false);
             FormClosing += (s, e) =>
             {
+                SaveThemePreference(ThemeManager.Current);
                 if (_themeTransition != null) FinishThemeTransition(_themeTransition, false);
             };
             FormClosed += (s, e) =>

@@ -250,12 +250,12 @@ partial class Program
             return string.Equals(File.ReadAllText(DataFile("theme.txt")).Trim(), "dark",
                 StringComparison.OrdinalIgnoreCase) ? AppTheme.Dark : AppTheme.Light;
         }
-        catch (FileNotFoundException) { return AppTheme.Light; }
-        catch (DirectoryNotFoundException) { return AppTheme.Light; }
+        catch (FileNotFoundException) { return AppTheme.Dark; }
+        catch (DirectoryNotFoundException) { return AppTheme.Dark; }
         catch (Exception ex)
         {
             Log("Could not load theme preference: " + ex.Message);
-            return AppTheme.Light;
+            return AppTheme.Dark;
         }
     }
 
