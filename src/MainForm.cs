@@ -44,6 +44,7 @@ partial class Program
         ModernButton _about, _refresh, _lang, _fix, _tabPrinter, _tabSetup,
             _open, _queue, _test, _guide, _clean, _cancel, _auto, _spooler, _default, _driver, _card, _report;
         Action _fixAction;
+        bool _driverMissing;
 
         public MainForm(List<PrinterInfo> printers)
         {
@@ -67,6 +68,8 @@ partial class Program
                 if (e.KeyCode == Keys.Escape) Close();
                 else if (e.KeyCode == Keys.F5) { e.Handled = true; Reload(); }
             };
+            // Clear the driver warning as soon as the user comes back from the setup wizard.
+            Activated += (s, e) => { if (_driverMissing && IsDriverInstalled() == true) Reload(); };
             Shown += (s, e) => { ConfirmUpdateStartup(); CheckForUpdate(false); };
         }
 
@@ -278,14 +281,17 @@ partial class Program
             _diag.Text = BuildQuickDiagnostic(p);
 
             _fixAction = null;
-            if (!has || p.IsIncompleteDriver) Offer(T("Install Driver", "تثبيت التعريف"), () => InstallEmbeddedDriver(this));
+            bool? driver = IsDriverInstalled();
+            _driverMissing = driver == false;
+            if (_driverMissing || (!has && driver == null) || (has && p.IsIncompleteDriver)) Offer(T("Install Driver", "تثبيت التعريف"), () => InstallEmbeddedDriver(this));
+            else if (!has) Offer(T("Check again", "افحص تاني"), Reload);
             else if (p.UsbActive == false) Offer(T("Check again", "افحص تاني"), Reload);
             else if (p.IsOffline) Offer(T("Auto Fix", "إصلاح تلقائي"), RunAutoFix);
             else if (p.JobCount.HasValue && p.JobCount.Value > 0) Offer(T("Cancel Jobs", "إلغاء الأوامر"), CancelJobs);
             else if (HasUnknownDiagnostic(p)) Offer(T("Check again", "افحص تاني"), Reload);
             _fix.Visible = _fixAction != null;
 
-            bool bad = !has || broken;
+            bool bad = !has || broken || _driverMissing;
             bool warn = !bad && (HasUnknownDiagnostic(p) || (p.JobCount.HasValue && p.JobCount.Value > 0));
             _diagRow.BackColor = bad ? Color.FromArgb(254, 226, 226) : warn ? Color.FromArgb(254, 243, 199) : Color.FromArgb(204, 251, 241);
             _diag.ForeColor = bad ? Color.FromArgb(153, 27, 27) : warn ? Color.FromArgb(146, 64, 14) : Color.FromArgb(15, 118, 110);

@@ -47,6 +47,21 @@ partial class Program
         catch (Exception ex) { Log("Could not save update check time: " + ex.Message); }
     }
 
+    // Short, readable message for network failures instead of the raw .NET exception text.
+    static string ErrorText(Exception ex)
+    {
+        for (Exception e = ex; e != null; e = e.InnerException)
+        {
+            System.Net.WebException web = e as System.Net.WebException;
+            if (web == null) continue;
+            if (web.Status == System.Net.WebExceptionStatus.ProtocolError)
+                return T("The download server is unavailable. Try again later.", "خادم التحميل غير متاح حالياً. حاول لاحقاً.");
+            if (web.InnerException is UnauthorizedAccessException) break;
+            return T("No internet connection. Check the network and try again.", "لا يوجد اتصال بالإنترنت. تأكد من الشبكة وحاول مرة أخرى.");
+        }
+        return ex.Message;
+    }
+
     static void CheckForUpdate(bool manual)
     {
         if (UpdateRepo.Length == 0) return;
@@ -78,7 +93,7 @@ partial class Program
             {
                 _updateCheckInProgress = false;
                 Log("Update check failed: " + ex.Message);
-                Msg(T("Could not check for updates:\n", "تعذر التحقق من التحديثات:\n") + ex.Message,
+                Msg(ErrorText(ex),
                     "HITI Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             return;
@@ -95,7 +110,7 @@ partial class Program
             {
                 Log("Update check failed: " + e.Error.Message);
                 if (reportResult)
-                    Msg(T("Could not check for updates:\n", "تعذر التحقق من التحديثات:\n") + e.Error.Message,
+                    Msg(ErrorText(e.Error),
                         "HITI Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -244,7 +259,7 @@ partial class Program
         catch (Exception ex)
         {
             Log("Update failed: " + ex.Message);
-            Msg(T("The update could not be installed:\n", "تعذر تثبيت التحديث:\n") + ex.Message,
+            Msg(T("The update could not be installed:\n", "تعذر تثبيت التحديث:\n") + ErrorText(ex),
                 "HITI Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }

@@ -216,7 +216,7 @@ partial class Program
         }
         catch (Exception ex)
         {
-            ConfirmRtlDialog(owner, "خطأ في تثبيت التعريف", !Ar ? new string[] { "Could not start the driver installation:", "" + ex.Message + "" } : new string[] { "تعذر بدء تثبيت التعريف:", Lrm + ex.Message }, "حسناً", null);
+            ConfirmRtlDialog(owner, "خطأ في تثبيت التعريف", !Ar ? new string[] { "Could not start the driver installation:", ErrorText(ex) } : new string[] { "تعذر بدء تثبيت التعريف:", ErrorText(ex) }, "حسناً", null);
         }
     }
 
@@ -257,7 +257,7 @@ partial class Program
         }
         catch (Exception ex)
         {
-            ConfirmRtlDialog(owner, "خطأ في التثبيت", !Ar ? new string[] { "Could not start the installation:", "" + ex.Message + "" } : new string[] { "تعذر بدء تثبيت " + Lrm + "CardDésirée CS" + Rlm + ":", Lrm + ex.Message }, "حسناً", null);
+            ConfirmRtlDialog(owner, "خطأ في التثبيت", !Ar ? new string[] { "Could not start the installation:", ErrorText(ex) } : new string[] { "تعذر بدء تثبيت " + Lrm + "CardDésirée CS" + Rlm + ":", ErrorText(ex) }, "حسناً", null);
         }
     }
 }

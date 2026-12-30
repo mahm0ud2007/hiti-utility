@@ -235,8 +235,37 @@ partial class Program
         return printers;
     }
 
+    // true/false = a CS-2xx driver is/isn't installed in Windows; null = could not tell.
+    static bool? IsDriverInstalled()
+    {
+        try
+        {
+            string path = @"SYSTEM\CurrentControlSet\Control\Print\Environments\" +
+                (Environment.Is64BitOperatingSystem ? "Windows x64" : "Windows NT x86") + @"\Drivers";
+            using (var drivers = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(path))
+            {
+                if (drivers == null) return null;
+                foreach (string version in drivers.GetSubKeyNames())
+                    using (var key = drivers.OpenSubKey(version))
+                        foreach (string name in key.GetSubKeyNames())
+                            if (IsCs2Model(name)) return true;
+                return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log("Could not check the printer driver: " + ex.Message);
+            return null;
+        }
+    }
+
     static string BuildQuickDiagnostic(PrinterInfo p)
     {
+        bool? driver = IsDriverInstalled();
+        if (driver == false)
+            return T("HiTi driver is not installed. Install it first.", "تعريف HiTi غير مثبت. لازم تثبته الأول.");
+        if (p == null && driver == true)
+            return T("Driver installed. Connect the printer and turn it on.", "التعريف مثبت. وصّل الطابعة وشغّلها.");
         if (p == null)
             return T("No HiTi CS-2 printer found: check USB cable and driver.", "لا توجد طابعة HiTi: راجع الكابل والتعريف.");
         if (p.IsIncompleteDriver)
