@@ -185,7 +185,7 @@ partial class Program
         string extractDir = ProtectedDir(@"Packages\Driver");
         try
         {
-            RunBusy(owner, "Extracting driver...", () =>
+            RunBusy(owner, T("Extracting driver...", "جاري تجهيز التعريف..."), () =>
             {
                 if (Directory.Exists(extractDir)) Directory.Delete(extractDir, true);
                 ExtractPackage(DriverResourceName, extractDir);
@@ -240,7 +240,7 @@ partial class Program
         string extractDir = ProtectedDir(@"Packages\CardDesiree");
         try
         {
-            RunBusy(owner, "Extracting CardDesiree...", () =>
+            RunBusy(owner, T("Extracting CardDesiree...", "جاري تجهيز CardDésirée..."), () =>
             {
                 if (Directory.Exists(extractDir)) Directory.Delete(extractDir, true);
                 ExtractPackage(CardDesireeResourceName, extractDir);

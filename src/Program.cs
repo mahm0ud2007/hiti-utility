@@ -20,8 +20,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Sentafe Tech - Mahmoud Mostafa")]
 [assembly: AssemblyCopyright("Copyright © 2026 Mahmoud Mostafa")]
 [assembly: AssemblyDescription("Quick Printing Preferences and maintenance utility for HiTi CS-2 card printers.")]
-[assembly: AssemblyVersion("1.16.8.0")]
-[assembly: AssemblyFileVersion("1.16.8.0")]
+[assembly: AssemblyVersion("1.16.9.0")]
+[assembly: AssemblyFileVersion("1.16.9.0")]
 [assembly: ComVisible(false)]
 
 partial class Program
@@ -95,19 +95,16 @@ partial class Program
 
     static void ShowAbout()
     {
-        bool installed = Application.ExecutablePath.StartsWith(
-            ProtectedDir("HitiSetting"), StringComparison.OrdinalIgnoreCase);
         string info = "HiTi CS-2xx Utility  v" + Application.ProductVersion + "\nSentafe Technology - Mahmoud Mostafa"
             + (SupportPhone.Length > 0 ? "\nWhatsApp: +" + SupportPhone : "");
 
         using (Font englishFont = new Font("Segoe UI", 10f))
-        using (Font dialogFont = new Font("Segoe UI", Ar ? 11f : 10f))
         using (Font buttonFont = new Font("Segoe UI", Ar ? 10f : 9f, FontStyle.Bold))
         using (ToolTip updateTip = new ToolTip())
         using (Form dlg = new Form())
         {
             dlg.Text = "HITI Card Printer";
-            dlg.ClientSize = new Size(560, 270);
+            dlg.ClientSize = new Size(560, 210);
             dlg.StartPosition = FormStartPosition.CenterParent;
             dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
             dlg.MaximizeBox = false;
@@ -115,7 +112,7 @@ partial class Program
             dlg.Icon = LoadAppIcon();
             dlg.RightToLeft = Ar ? RightToLeft.Yes : RightToLeft.No;
             dlg.RightToLeftLayout = Ar;
-            dlg.HandleCreated += (s, e) => ApplyRoundedWindow(dlg);
+            dlg.HandleCreated += (s, e) => { ApplyRoundedWindow(dlg); ApplyTitleBarTheme(dlg, ThemeManager.Current); };
 
             ThemeSurfacePanel body = new ThemeSurfacePanel
             {
@@ -137,61 +134,21 @@ partial class Program
 
             ModernButton btnCheck = new ModernButton
             {
-                Text = "",
-                Location = new Point(486, 10),
-                Size = new Size(28, 28),
-                CornerRadius = 14,
+                Text = T("Check for updates", "البحث عن تحديثات"),
+                Location = new Point(164, 112),
+                Size = new Size(200, 38),
+                CornerRadius = 8,
                 Glyph = ButtonGlyph.Refresh,
+                Font = buttonFont,
                 AccessibleName = T("Check for updates", "التحقق من التحديثات"),
             };
-            updateTip.SetToolTip(btnCheck, T("Check for updates", "التحقق من التحديثات"));
-
-            Label prompt = new Label
-            {
-                Location = new Point(14, 105),
-                Size = new Size(490, 48),
-                Text = installed
-                    ? T("Uninstall the program?", "هل تريد إزالة البرنامج من هذا الجهاز؟")
-                    : T("Install the program on this PC?", "هل تريد تثبيت البرنامج على هذا الجهاز؟"),
-                UseMnemonic = false,
-                TextAlign = ContentAlignment.MiddleLeft,
-                RightToLeft = Ar ? RightToLeft.Yes : RightToLeft.No,
-                Font = dialogFont,
-                ForeColor = ThemeManager.Palette.Text
-            };
-
-            ModernButton btnNo = new ModernButton
-            {
-                Text = T("No", "لا"),
-                Location = new Point(140, 216),
-                Size = new Size(125, 38),
-                Font = buttonFont,
-                DialogResult = DialogResult.No
-            };
-            btnNo.ApplySoftDangerStyle();
-
-            ModernButton btnYes = new ModernButton
-            {
-                Text = T("Yes", "نعم"),
-                Location = new Point(286, 216),
-                Size = new Size(150, 38),
-                Font = buttonFont
-            };
-            btnYes.ApplyPrimaryStyle();
+            updateTip.SetToolTip(btnCheck, T("Check for updates", "البحث عن تحديثات"));
 
             btnCheck.Click += (s, e) => { dlg.Close(); CheckForUpdate(true); };
-            btnYes.Click += (s, e) =>
-            {
-                dlg.Close();
-                if (installed) UninstallSelf();
-                else RunElevated("--setup");
-            };
 
-            body.Controls.AddRange(new Control[] { details, btnCheck, prompt });
-            dlg.Controls.AddRange(new Control[] { body, btnNo, btnYes });
+            body.Controls.AddRange(new Control[] { details, btnCheck });
+            dlg.Controls.Add(body);
             ThemeManager.ApplyForm(dlg);
-            dlg.AcceptButton = btnYes;
-            dlg.CancelButton = btnNo;
             ScaleDialog(dlg);
             dlg.ShowDialog(Form.ActiveForm);
         }
@@ -329,7 +286,7 @@ partial class Program
             dlg.Icon = LoadAppIcon();
             dlg.RightToLeft = Ar ? RightToLeft.Yes : RightToLeft.No;
             dlg.RightToLeftLayout = Ar;
-            dlg.HandleCreated += (s, e) => ApplyRoundedWindow(dlg);
+            dlg.HandleCreated += (s, e) => { ApplyRoundedWindow(dlg); ApplyTitleBarTheme(dlg, ThemeManager.Current); };
 
             ThemeSurfacePanel body = new ThemeSurfacePanel
             {
@@ -575,7 +532,7 @@ partial class Program
         try
         {
             List<PrinterInfo> printers = null;
-            RunBusy(null, "Searching for HiTi printers...", () => printers = GetHitiPrinters());
+            RunBusy(null, T("Searching for HiTi printers...", "جاري البحث عن الطابعات..."), () => printers = GetHitiPrinters());
             Application.Run(new MainForm(printers));
         }
         catch (Exception ex)
@@ -604,6 +561,7 @@ partial class Program
 
             dlg.Controls.Add(new Label { Text = message, Location = new Point(16, 14), Size = new Size(328, 24), TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 9.5f) });
             dlg.Controls.Add(new ProgressBar { Style = ProgressBarStyle.Marquee, Location = new Point(16, 48), Size = new Size(328, 18) });
+            dlg.HandleCreated += (s, e) => { ApplyRoundedWindow(dlg); ApplyTitleBarTheme(dlg, ThemeManager.Current); };
             ThemeManager.ApplyForm(dlg);
 
             worker.DoWork += (s, e) => work();

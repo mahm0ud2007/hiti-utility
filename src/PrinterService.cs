@@ -272,8 +272,8 @@ partial class Program
             return T("Incomplete driver: unplug USB then click Install Driver.", "التعريف ناقص: افصل USB ثم اضغط تثبيت التعريف.");
         if (p.IsOffline)
             return p.UsbActive == false
-                ? T("USB disconnected: reconnect the cable.", "كابل USB مفصول: وصّله مرة تانية.")
-                : T("Offline: check USB and power, or use Auto Fix.", "الطابعة Offline: راجع الكهرباء أو اضغط إصلاح تلقائي.");
+                ? T("USB disconnected: reconnect the cable.", "كابل USB مفصول: أعد توصيله.")
+                : T("Offline: check USB and power, or use Auto Fix.", "الطابعة غير متصلة: راجع الكهرباء أو اضغط إصلاح تلقائي.");
         if (p.JobCount.HasValue && p.JobCount.Value > 0)
             return T("Queued jobs: ", "أوامر معلقة: ") + p.JobCount.Value;
         if (!p.JobCount.HasValue)
@@ -351,7 +351,7 @@ partial class Program
 
         try
         {
-            RunBusy(owner, "Preparing cleaning tool...", () => ExtractPackage(DriverResourceName, localToolDir));
+            RunBusy(owner, T("Preparing cleaning tool...", "جاري تجهيز أداة التنظيف..."), () => ExtractPackage(DriverResourceName, localToolDir));
 
             string extractedExe = Path.Combine(localToolDir, @"CS2xx\Tool\CleanKit.exe");
             if (!File.Exists(extractedExe))
@@ -382,7 +382,7 @@ partial class Program
         }
         catch (Exception ex)
         {
-            Msg(T("Could not set default printer:\n", "تعذر تعيين الطابعة الافتراضية:\n") + ex.Message, "Set Default", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Msg(T("Could not set default printer:\n", "تعذر تعيين الطابعة الافتراضية:\n") + ex.Message, T("Set Default", "الطابعة الافتراضية"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -391,24 +391,24 @@ partial class Program
         if (printer == null) return;
         DialogResult confirm = Msg(
             T("Delete all queued jobs for \"", "مسح كل أوامر الطباعة للطابعة: \"") + printer.Name + "\"?",
-            "Cancel Jobs", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            T("Cancel Jobs", "إلغاء مهام الطباعة"), MessageBoxButtons.YesNo, MessageBoxIcon.Question);
         if (confirm != DialogResult.Yes) return;
 
         int removed = 0;
         try
         {
-            RunBusy(Form.ActiveForm, "Cancelling jobs...", () =>
+            RunBusy(Form.ActiveForm, T("Cancelling jobs...", "جاري إلغاء مهام الطباعة..."), () =>
             {
                 using (var searcher = new ManagementObjectSearcher(BuildJobsQuery(printer.Name)))
                 {
                     foreach (ManagementObject job in searcher.Get()) { job.Delete(); removed++; }
                 }
             });
-            Msg(T("Removed ", "تم مسح ") + removed + T(" queued job(s) for \"", " أمر من طابعة \"") + printer.Name + "\".", "Cancel Jobs", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Msg(T("Removed ", "تم مسح ") + removed + T(" queued job(s) for \"", " أمر من طابعة \"") + printer.Name + "\".", T("Cancel Jobs", "إلغاء مهام الطباعة"), MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Exception ex)
         {
-            Msg(T("Could not cancel jobs:\n", "تعذر مسح الأوامر:\n") + ex.Message, "Cancel Jobs", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Msg(T("Could not cancel jobs:\n", "تعذر مسح الأوامر:\n") + ex.Message, T("Cancel Jobs", "إلغاء مهام الطباعة"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -419,7 +419,7 @@ partial class Program
         {
             DialogResult res = Msg(
                 T("Printer \"", "الطابعة \"") + printer.Name + T("\" appears Offline or Incomplete.\nOpen Printing Preferences anyway?", "\" غير متصلة أو تعريفها ناقص.\nهل تريد فتح الإعدادات؟"),
-                "Offline Warning", MessageBoxButtons.YesNo, MessageBoxIcon.Warning
+                T("Offline Warning", "الطابعة غير متصلة"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning
             );
             if (res != DialogResult.Yes) return;
         }
@@ -439,7 +439,7 @@ partial class Program
         {
             DialogResult res = Msg(
                 T("Printer \"", "الطابعة \"") + printer.Name + T("\" is Offline or Incomplete.\nSend test page anyway?", "\" غير متصلة أو تعريفها ناقص.\nهل تريد إرسال صفحة الاختبار؟"),
-                "Offline Test Page", MessageBoxButtons.YesNo, MessageBoxIcon.Warning
+                T("Offline Test Page", "صفحة اختبار"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning
             );
             if (res != DialogResult.Yes) return;
         }
@@ -450,7 +450,7 @@ partial class Program
     {
         DialogResult confirm = Msg(
             T("This restarts Print Spooler for all printers. Queued jobs will be preserved, but active printing may be interrupted.\nAdministrator approval may be required.\nContinue?", "سيتم إعادة تشغيل خدمة الطباعة لكل الطابعات مع الحفاظ على الأوامر المعلقة، وقد تتوقف الطباعة الجارية مؤقتاً.\nقد تحتاج صلاحيات المدير.\nهل تريد المتابعة؟"),
-            "Restart Print Service", MessageBoxButtons.YesNo, MessageBoxIcon.Warning
+            T("Restart Print Service", "إعادة تشغيل الطباعة"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning
         );
         if (confirm != DialogResult.Yes) return;
 
@@ -463,20 +463,20 @@ partial class Program
             bool ok = false;
             using (Process p = Process.Start(psi))
             {
-                RunBusy(Form.ActiveForm, "Restarting Print Spooler...", () =>
+                RunBusy(Form.ActiveForm, T("Restarting Print Spooler...", "جاري إعادة تشغيل خدمة الطباعة..."), () =>
                 {
                     ok = p.WaitForExit(60000) && p.ExitCode == 0;
                 });
             }
 
             if (ok && GetSpoolerStatus() == "Running")
-                Msg(T("Print Spooler restarted successfully.", "تمت إعادة تشغيل خدمة الطباعة بنجاح."), "Restart Print Service", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Msg(T("Print Spooler restarted successfully.", "تمت إعادة تشغيل خدمة الطباعة بنجاح."), T("Restart Print Service", "إعادة تشغيل الطباعة"), MessageBoxButtons.OK, MessageBoxIcon.Information);
             else
-                Msg(T("Could not restart Print Spooler. Queued jobs were not deleted; check administrator permissions and try again.", "تعذرت إعادة تشغيل خدمة الطباعة. لم يتم حذف الأوامر المعلقة؛ راجع صلاحيات المسؤول وحاول مرة أخرى."), "Restart Print Service", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Msg(T("Could not restart Print Spooler. Queued jobs were not deleted; check administrator permissions and try again.", "تعذرت إعادة تشغيل خدمة الطباعة. لم يتم حذف الأوامر المعلقة؛ راجع صلاحيات المسؤول وحاول مرة أخرى."), T("Restart Print Service", "إعادة تشغيل الطباعة"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         catch (Exception ex)
         {
-            Msg(T("Could not restart Print Spooler:\n", "تعذر إعادة تشغيل خدمة الطباعة:\n") + ex.Message, "Restart Print Service", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Msg(T("Could not restart Print Spooler:\n", "تعذر إعادة تشغيل خدمة الطباعة:\n") + ex.Message, T("Restart Print Service", "إعادة تشغيل الطباعة"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -508,8 +508,8 @@ partial class Program
                 });
                 uint st;
                 result = IsPrinterOfflineNative(p.Name, false, out st)
-                    ? T("Still offline. Restart the printer.", "الطابعة لسه Offline. اقفلها وشغلها تاني.")
-                    : T("Offline mode cleared.", "تم إلغاء وضع Offline.");
+                    ? T("Still offline. Restart the printer.", "الطابعة ما زالت غير متصلة. أعد تشغيلها.")
+                    : T("Offline mode cleared.", "تم إلغاء وضع عدم الاتصال.");
             }
             else if (!p.JobCount.HasValue)
                 result = T("Could not read the printer queue. Refresh and try again.", "تعذر قراءة قائمة الطباعة. حدّث الحالة وحاول مرة أخرى.");
@@ -518,7 +518,7 @@ partial class Program
                 CancelAllJobs(p);
                 return;
             }
-            else result = T("No problem found.", "مفيش مشكلة ظاهرة.");
+            else result = T("No problem found.", "لا توجد مشكلة ظاهرة.");
             Log("AutoFix: " + result);
             Msg(result);
         }
@@ -532,10 +532,10 @@ partial class Program
             T("Cleaning Guide - ", "دليل التنظيف - ") + printerName,
             !Ar ? new string[] { "1. Make sure no print job is active or queued.", "2. Load a new ribbon and wait for Printer Ready.", "3. Open Settings, then Tool, then Cleaning Tool.", "4. Open the cover, remove the ribbon, insert the cleaning card, click Next." } : new string[]
             {
-                "1. تأكد إنه مفيش أي أمر طباعة شغال أو معلق.",
-                "2. ركّب الريبون الجديد واتأكد إن شاشة البرنتر جايبة " + Lrm + "Printer Ready" + Rlm + ".",
-                "3. من " + Lrm + "Settings" + Rlm + " ادخل على " + Lrm + "Tool" + Rlm + " ثم " + Lrm + "Cleaning Tool" + Rlm + ".",
-                "4. افتح الغطاء وشيل الريبون ثم ضع كارت التنظيف واتبع " + Lrm + "Next" + Rlm + "."
+                "1. تأكد من عدم وجود أي أمر طباعة جارٍ أو معلق.",
+                "2. ركّب الريبون الجديد وتأكد أن شاشة الطابعة تعرض " + Lrm + "Printer Ready" + Rlm + ".",
+                "3. من " + Lrm + "Settings" + Rlm + " ادخل إلى " + Lrm + "Tool" + Rlm + " ثم " + Lrm + "Cleaning Tool" + Rlm + ".",
+                "4. افتح الغطاء وأزل الريبون ثم ضع كارت التنظيف واتبع " + Lrm + "Next" + Rlm + "."
             },
             "حسناً",
             null

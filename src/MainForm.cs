@@ -42,7 +42,7 @@ partial class Program
         bool _overflow; // Control.Visible is false until the form is shown, so keep our own flag.
         Label _headerTitle, _headerSubtitle, _title, _info, _status, _diag, _groupPrint, _groupCare;
         ModernButton _about, _refresh, _themeButton, _lang, _fix, _tabPrinter, _tabSetup,
-            _open, _queue, _test, _guide, _clean, _cancel, _auto, _spooler, _default, _driver, _card, _report;
+            _open, _queue, _test, _guide, _clean, _cancel, _auto, _spooler, _default, _driver, _card, _report, _install;
         readonly ToolTip _themeTip = new ToolTip();
         Action _fixAction;
         bool _driverMissing;
@@ -84,6 +84,11 @@ partial class Program
                 ConfirmUpdateStartup();
                 CheckForUpdate(false);
             };
+        }
+
+        static bool IsInstalled()
+        {
+            return Application.ExecutablePath.StartsWith(ProtectedDir("HitiSetting"), StringComparison.OrdinalIgnoreCase);
         }
 
         PrinterInfo Selected { get { return _list.SelectedItem as PrinterInfo; } }
@@ -187,11 +192,16 @@ partial class Program
             _driver = Button_(ButtonGlyph.DownloadApp, () => InstallEmbeddedDriver(this));
             _card = Button_(ButtonGlyph.DownloadApp, () => InstallEmbeddedCardDesiree(this));
             _report = Button_(ButtonGlyph.TestPage, () => SaveReport(this));
+            _install = Button_(IsInstalled() ? ButtonGlyph.CancelJobs : ButtonGlyph.DownloadApp, () =>
+            {
+                if (IsInstalled()) UninstallSelf();
+                else RunElevated("--setup");
+            });
 
             _groupPrint = Text_(_bold, ThemeManager.Palette.Muted);
             _groupCare = Text_(_bold, ThemeManager.Palette.Muted);
             _printerPage = Page(204, _groupPrint, new[] { _open, _queue, _test }, _groupCare, new[] { _guide, _clean, _cancel, _auto, _spooler, _default });
-            _setupPage = Page(204, null, new[] { _driver, _card, _report }, null, new ModernButton[0]);
+            _setupPage = Page(204, null, new[] { _driver, _card, _report, _install }, null, new ModernButton[0]);
             _setupPage.Visible = false;
 
             _root.Controls.AddRange(new Control[] { _header, _titleRow, _listCard, infoRow, _diagRow, tabs, _printerPage, _setupPage });
@@ -301,19 +311,21 @@ partial class Program
             _cancel.Enabled = has && (!p.JobCount.HasValue || p.JobCount.Value > 0);
             _default.Enabled = has && !p.IsDefault;
 
-            _info.Text = !has ? "" : "Port: " + (string.IsNullOrEmpty(p.PortName) ? "N/A" : p.PortName) +
-                "   |   Jobs: " + FormatJobCount(p.JobCount) + "   |   Spooler: " + GetSpoolerStatus() + (p.IsDefault ? "   |   Default" : "");
+            _info.Text = !has ? "" : T("Port: ", "المنفذ: ") + "\u200E" + (string.IsNullOrEmpty(p.PortName) ? "N/A" : p.PortName) + "\u200E" +
+                "   |   " + T("Jobs: ", "الأوامر: ") + FormatJobCount(p.JobCount) +
+                "   |   " + T("Spooler: ", "خدمة الطباعة: ") + SpoolerLabel(GetSpoolerStatus()) +
+                (p.IsDefault ? "   |   " + T("Default", "الافتراضية") : "");
             _diag.Text = BuildQuickDiagnostic(p);
 
             _fixAction = null;
             bool? driver = IsDriverInstalled();
             _driverMissing = driver == false;
             if (_driverMissing || (!has && driver == null) || (has && p.IsIncompleteDriver)) Offer(T("Install Driver", "تثبيت التعريف"), () => InstallEmbeddedDriver(this));
-            else if (!has) Offer(T("Check again", "افحص تاني"), Reload);
-            else if (p.UsbActive == false) Offer(T("Check again", "افحص تاني"), Reload);
+            else if (!has) Offer(T("Check again", "إعادة الفحص"), Reload);
+            else if (p.UsbActive == false) Offer(T("Check again", "إعادة الفحص"), Reload);
             else if (p.IsOffline) Offer(T("Auto Fix", "إصلاح تلقائي"), RunAutoFix);
-            else if (p.JobCount.HasValue && p.JobCount.Value > 0) Offer(T("Cancel Jobs", "إلغاء الأوامر"), CancelJobs);
-            else if (HasUnknownDiagnostic(p)) Offer(T("Check again", "افحص تاني"), Reload);
+            else if (p.JobCount.HasValue && p.JobCount.Value > 0) Offer(T("Cancel Jobs", "إلغاء مهام الطباعة"), CancelJobs);
+            else if (HasUnknownDiagnostic(p)) Offer(T("Check again", "إعادة الفحص"), Reload);
             _fix.Visible = _fixAction != null;
 
             bool bad = !has || broken || _driverMissing;
@@ -323,6 +335,13 @@ partial class Program
             _diagRow.BorderColor = bad ? palette.DangerBorder : Color.Empty;
             _diag.ForeColor = bad ? palette.DangerText : warn ? palette.WarningText : palette.SuccessText;
             _list.Invalidate();
+        }
+
+        static string SpoolerLabel(string status)
+        {
+            if (status == "Running") return T("Running", "تعمل");
+            if (status == "Stopped") return T("Stopped", "متوقفة");
+            return status;
         }
 
         void Offer(string text, Action action)
@@ -341,7 +360,7 @@ partial class Program
             _fix.UseVisualStyleBackColor = false;
             _fix.TabStop = false;
             _fix.SuppressHoverSpotlight = true;
-            if (string.Equals(_fix.Text, T("Check again", "افحص تاني"), StringComparison.Ordinal))
+            if (string.Equals(_fix.Text, T("Check again", "إعادة الفحص"), StringComparison.Ordinal))
                 _fix.ApplySoftDangerStyle();
             else if (ThemeManager.Current == AppTheme.Light)
                 _fix.ApplyNormalStyle();
@@ -384,7 +403,10 @@ partial class Program
                         g.DrawPath(PrinterPen(palette.DangerBorder), path);
                 }
                 const TextFormatFlags middle = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
-                TextRenderer.DrawText(g, item.StatusText, _badge, badge, fg, middle | TextFormatFlags.HorizontalCenter);
+                string status = item.IsIncompleteDriver ? T("Incomplete", "ناقص") : item.IsOffline ? T("Offline", "غير متصلة") : T("Online", "متصلة");
+                TextFormatFlags statusFlags = middle | TextFormatFlags.HorizontalCenter;
+                if (Ar) statusFlags |= TextFormatFlags.RightToLeft;
+                TextRenderer.DrawText(g, status, _badge, badge, fg, statusFlags);
                 TextRenderer.DrawText(g, item.ToString(), _bold, new Rectangle(e.Bounds.X + S(28), e.Bounds.Y, e.Bounds.Width - S(134), e.Bounds.Height), palette.Text, middle | TextFormatFlags.EndEllipsis);
             }
             finally
@@ -427,9 +449,9 @@ partial class Program
 
         void ApplyLanguage()
         {
-            ModernButton[] buttons = { _open, _queue, _test, _guide, _clean, _cancel, _auto, _spooler, _default, _driver, _card, _report, _refresh, _tabPrinter, _tabSetup, _about };
-            string[] en = { "Open Settings", "Printing Queue", "Test Page", "Cleaning Guide", "Run Cleaning", "Cancel Jobs", "Auto Fix", "Restart Print Service", "Set as Default", "Install Driver", "Install CardDésirée", "Support Report", "Refresh (F5)", "Printer", "Setup & Support", "About" };
-            string[] ar = { "الإعدادات", "قائمة الطباعة", "صفحة اختبار", "دليل التنظيف", "تشغيل التنظيف", "إلغاء الأوامر", "إصلاح تلقائي", "إعادة تشغيل الطباعة", "طابعة افتراضية", "تثبيت التعريف", "تثبيت CardDésirée", "تقرير للدعم", "تحديث F5", "الطابعة", "التثبيت والدعم", "عن البرنامج" };
+            ModernButton[] buttons = { _open, _queue, _test, _guide, _clean, _cancel, _auto, _spooler, _default, _driver, _card, _report, _refresh, _tabPrinter, _tabSetup, _about, _install };
+            string[] en = { "Open Settings", "Printing Queue", "Test Page", "Cleaning Guide", "Run Cleaning", "Cancel Jobs", "Auto Fix", "Restart Print Service", "Set as Default", "Install Driver", "Install CardDésirée", "Support Report", "Refresh (F5)", "Printer", "Setup & Support", "About", IsInstalled() ? "Uninstall Program" : "Install on this PC" };
+            string[] ar = { "الإعدادات", "قائمة الطباعة", "صفحة اختبار", "دليل التنظيف", "بدء التنظيف", "إلغاء مهام الطباعة", "إصلاح تلقائي", "إعادة تشغيل الطباعة", "تعيين كافتراضية", "تثبيت التعريف", "تثبيت CardDésirée", "تقرير للدعم", "تحديث F5", "الطابعة", "التثبيت والدعم", "عن البرنامج", IsInstalled() ? "إزالة البرنامج" : "تثبيت على الجهاز" };
             for (int i = 0; i < buttons.Length; i++) { buttons[i].Text = T(en[i], ar[i]); buttons[i].Invalidate(); }
             _lang.Text = Ar ? "English" : "عربي";
             _title.Text = T("Select Your HiTi Printer", "اختر طابعة HiTi");
@@ -476,7 +498,7 @@ partial class Program
             {
                 _about, _refresh, _themeButton, _lang, _fix, _tabPrinter, _tabSetup,
                 _open, _queue, _test, _guide, _clean, _cancel, _auto, _spooler,
-                _default, _driver, _card, _report
+                _default, _driver, _card, _report, _install
             };
             foreach (ModernButton button in buttons) button.ApplyTheme();
 
