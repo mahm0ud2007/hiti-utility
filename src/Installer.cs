@@ -106,7 +106,7 @@ partial class Program
 
         if (Msg(T("Remove HiTi Utility from this PC? The printer driver and CardDesiree stay installed.",
                   "هل تريد إزالة البرنامج من الجهاز؟ تعريف الطابعة وCardDésirée سيظلان مثبتين."),
-                "HITI Card Printer", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                "HiTi Card Printer", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
 
         try
         {
@@ -125,42 +125,6 @@ partial class Program
                 "/c ping 127.0.0.1 -n 4 >nul & rmdir /s /q \"" + ProtectedDir("HitiSetting") + "\" & rmdir /s /q \"" + ProtectedDir("Packages") + "\"")
             { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory });
             Application.Exit();
-        }
-        catch (Exception ex) { Msg(ex.Message); }
-    }
-
-    static void InstallSelf()
-    {
-        if (!IsAdministrator())
-        {
-            RunElevated("--setup");
-            return;
-        }
-
-        try
-        {
-            string dir = ProtectedDir("HitiSetting");
-            Directory.CreateDirectory(dir);
-            string target = Path.Combine(dir, "Hiti Setting.exe");
-            File.Copy(Application.ExecutablePath, target, true);
-            CachePackages(target, Application.ExecutablePath);
-            EnsureCleaningToolFiles(target);
-
-            Directory.CreateDirectory(StartMenuDir());
-            CreateShortcut(DesktopLink(), target, "");
-            CreateShortcut(Path.Combine(StartMenuDir(), "HiTi Utility.lnk"), target, "");
-            CreateShortcut(Path.Combine(StartMenuDir(), "Uninstall HiTi Utility.lnk"), target, "--uninstall");
-
-            using (var key = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(UninstallKey))
-            {
-                key.SetValue("DisplayName", "HiTi CS-2xx Utility");
-                key.SetValue("DisplayVersion", Application.ProductVersion);
-                key.SetValue("Publisher", "Sentafe Technology");
-                key.SetValue("DisplayIcon", target);
-                key.SetValue("UninstallString", "\"" + target + "\" --uninstall");
-            }
-
-            Msg(T("Installed. A desktop shortcut was created.", "تم التثبيت وإنشاء اختصار على سطح المكتب."));
         }
         catch (Exception ex) { Msg(ex.Message); }
     }

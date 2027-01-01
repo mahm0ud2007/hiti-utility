@@ -272,7 +272,7 @@ partial class Program
             return T("Incomplete driver: unplug USB then click Install Driver.", "التعريف ناقص: افصل USB ثم اضغط تثبيت التعريف.");
         if (p.IsOffline)
             return p.UsbActive == false
-                ? T("USB disconnected: reconnect the cable.", "كابل USB مفصول: أعد توصيله.")
+                ? T("Not connected: check the power, then the USB cable.", "غير متصلة: تأكد من الكهرباء، ثم كابل USB.")
                 : T("Offline: check USB and power, or use Auto Fix.", "الطابعة غير متصلة: راجع الكهرباء أو اضغط إصلاح تلقائي.");
         if (p.JobCount.HasValue && p.JobCount.Value > 0)
             return T("Queued jobs: ", "أوامر معلقة: ") + p.JobCount.Value;
@@ -362,7 +362,7 @@ partial class Program
         {
             Log("Could not prepare cleaning tool: " + ex.Message);
             Msg(T("Could not open the cleaning tool:\n", "تعذر تشغيل أداة التنظيف:\n") + ex.Message,
-                "HITI Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                "HiTi Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -566,7 +566,7 @@ partial class Program
                 File.WriteAllText(file, r.ToString(), Encoding.UTF8);
             });
             if (Msg(T("Report saved on Desktop. Send it on WhatsApp?", "التقرير اتحفظ على سطح المكتب. هل تريد إرساله على واتساب؟") + "\n" + Path.GetFileName(file),
-                    "HITI Card Printer", MessageBoxButtons.YesNo) == DialogResult.Yes)
+                    "HiTi Card Printer", MessageBoxButtons.YesNo) == DialogResult.Yes)
             {
                 Process.Start("https://wa.me/" + SupportPhone + "?text=" + Uri.EscapeDataString(T("HiTi support report", "تقرير دعم طابعة HiTi")));
                 Process.Start("explorer.exe", "/select,\"" + file + "\"");

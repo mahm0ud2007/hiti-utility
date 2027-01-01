@@ -72,7 +72,7 @@ partial class Program
                 _manualUpdateCheckPending = true;
                 Msg(T("An update check is already running. Its result will appear shortly.",
                       "يوجد فحص تحديثات جارٍ بالفعل. ستظهر نتيجته بعد قليل."),
-                    "HITI Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    "HiTi Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             return;
         }
@@ -84,17 +84,17 @@ partial class Program
             try
             {
                 LatestReleaseInfo release = null;
-                RunBusy(Form.ActiveForm, T("Checking for updates...", "جاري التحقق من التحديثات..."),
-                    () => release = FetchLatestRelease());
+                bool finished = RunCancellable(Form.ActiveForm, T("Checking for updates...", "جاري التحقق من التحديثات..."),
+                    8000, () => release = FetchLatestRelease());
                 _updateCheckInProgress = false;
-                HandleLatestRelease(release, true);
+                if (finished) HandleLatestRelease(release, true);
             }
             catch (Exception ex)
             {
                 _updateCheckInProgress = false;
                 Log("Update check failed: " + ex.Message);
                 Msg(ErrorText(ex),
-                    "HITI Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "HiTi Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             return;
         }
@@ -111,7 +111,7 @@ partial class Program
                 Log("Update check failed: " + e.Error.Message);
                 if (reportResult)
                     Msg(ErrorText(e.Error),
-                        "HITI Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        "HiTi Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
@@ -183,7 +183,7 @@ partial class Program
             Log("Update check returned an invalid version.");
             if (manual)
                 Msg(T("The update version could not be read.", "تعذر قراءة رقم إصدار التحديث."),
-                    "HITI Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "HiTi Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
@@ -191,7 +191,7 @@ partial class Program
         {
             if (manual)
                 Msg(T("You are using the latest version.", "أنت تستخدم أحدث إصدار."),
-                    "HITI Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    "HiTi Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -205,12 +205,12 @@ partial class Program
             Log("The latest release is missing a valid updater asset or SHA-256 digest.");
             if (manual)
                 Msg(T("The new release is missing a valid updater file or checksum.", "الإصدار الجديد لا يحتوي على ملف تحديث أو بصمة تحقق صالحة."),
-                    "HITI Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "HiTi Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
         if (Msg(T("A new version is available: ", "يوجد إصدار جديد: ") + latest + "\n" + T("Download and install it now?", "هل تريد تنزيله وتثبيته الآن؟"),
-                "HITI Card Printer", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                "HiTi Card Printer", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
 
         try
         {
@@ -260,7 +260,7 @@ partial class Program
         {
             Log("Update failed: " + ex.Message);
             Msg(T("The update could not be installed:\n", "تعذر تثبيت التحديث:\n") + ErrorText(ex),
-                "HITI Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                "HiTi Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -286,7 +286,7 @@ partial class Program
     {
         if (args.Length != 5)
         {
-            Msg("Invalid update request.", "HITI Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Msg("Invalid update request.", "HiTi Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
 
@@ -299,7 +299,7 @@ partial class Program
             string.Equals(updatePath, targetPath, StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(targetPath, packageSourcePath, StringComparison.OrdinalIgnoreCase))
         {
-            Msg("Invalid update package.", "HITI Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Msg("Invalid update package.", "HiTi Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
 
@@ -395,7 +395,7 @@ partial class Program
 
             Log("Update installation failed: " + ex.Message);
             Msg(T("The update could not be installed:\n", "تعذر تثبيت التحديث:\n") + ex.Message,
-                "HITI Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                "HiTi Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
         {

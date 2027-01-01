@@ -20,8 +20,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Sentafe Tech - Mahmoud Mostafa")]
 [assembly: AssemblyCopyright("Copyright © 2026 Mahmoud Mostafa")]
 [assembly: AssemblyDescription("Quick Printing Preferences and maintenance utility for HiTi CS-2 card printers.")]
-[assembly: AssemblyVersion("1.16.9.0")]
-[assembly: AssemblyFileVersion("1.16.9.0")]
+[assembly: AssemblyVersion("1.17.0.0")]
+[assembly: AssemblyFileVersion("1.17.0.0")]
 [assembly: ComVisible(false)]
 
 partial class Program
@@ -34,14 +34,6 @@ partial class Program
     private static bool _manualUpdateCheckPending;
     private static string _updateConfirmationPath;
 
-
-
-
-
-
-
-
-
     static bool IsAdministrator()
     {
         System.Security.Principal.WindowsPrincipal user = new System.Security.Principal.WindowsPrincipal(
@@ -49,10 +41,9 @@ partial class Program
         return user.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
     }
 
-
     static bool Elevated;
     // Support WhatsApp number with country code, digits only (e.g. 2010xxxxxxxx).
-    private const string SupportPhone = "201028813942";
+    private const string SupportPhone = "201024072800";
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -71,15 +62,6 @@ partial class Program
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"SentafeTech\" + name);
     }
 
-
-
-
-
-
-
-
-
-
     static void RunElevated(string argument)
     {
         try { Process.Start(new ProcessStartInfo(Application.ExecutablePath, argument) { Verb = "runas", UseShellExecute = true }); }
@@ -88,23 +70,19 @@ partial class Program
 
     private const string UninstallKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\SentafeHitiUtility";
 
-
-
-
-
-
     static void ShowAbout()
     {
+        bool installed = Application.ExecutablePath.StartsWith(
+            ProtectedDir("HitiSetting"), StringComparison.OrdinalIgnoreCase);
         string info = "HiTi CS-2xx Utility  v" + Application.ProductVersion + "\nSentafe Technology - Mahmoud Mostafa"
             + (SupportPhone.Length > 0 ? "\nWhatsApp: +" + SupportPhone : "");
 
         using (Font englishFont = new Font("Segoe UI", 10f))
         using (Font buttonFont = new Font("Segoe UI", Ar ? 10f : 9f, FontStyle.Bold))
-        using (ToolTip updateTip = new ToolTip())
         using (Form dlg = new Form())
         {
-            dlg.Text = "HITI Card Printer";
-            dlg.ClientSize = new Size(560, 210);
+            dlg.Text = "HiTi Card Printer";
+            dlg.ClientSize = new Size(560, 270);
             dlg.StartPosition = FormStartPosition.CenterParent;
             dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
             dlg.MaximizeBox = false;
@@ -123,10 +101,10 @@ partial class Program
             Label details = new Label
             {
                 Location = new Point(14, 16),
-                Size = new Size(450, 78),
+                Size = new Size(500, 78),
                 Text = info,
                 UseMnemonic = false,
-                TextAlign = ContentAlignment.MiddleLeft,
+                TextAlign = ContentAlignment.MiddleCenter,
                 RightToLeft = RightToLeft.No,
                 Font = englishFont,
                 ForeColor = ThemeManager.Palette.Text
@@ -139,16 +117,36 @@ partial class Program
                 Size = new Size(200, 38),
                 CornerRadius = 8,
                 Glyph = ButtonGlyph.Refresh,
-                Font = buttonFont,
                 AccessibleName = T("Check for updates", "التحقق من التحديثات"),
             };
-            updateTip.SetToolTip(btnCheck, T("Check for updates", "البحث عن تحديثات"));
+
+            ModernButton btnClose = new ModernButton
+            {
+                Text = T("Close", "إغلاق"),
+                Location = new Point(installed ? 215 : 122, 216),
+                Size = new Size(130, 38),
+                Font = buttonFont,
+                DialogResult = DialogResult.Cancel
+            };
+            btnClose.ApplyNormalStyle();
+
+            ModernButton btnInstall = new ModernButton
+            {
+                Text = T("Install on this PC", "تثبيت على الجهاز"),
+                Location = new Point(268, 216),
+                Size = new Size(170, 38),
+                Font = buttonFont,
+                Visible = !installed
+            };
+            btnInstall.ApplyPrimaryStyle();
 
             btnCheck.Click += (s, e) => { dlg.Close(); CheckForUpdate(true); };
+            btnInstall.Click += (s, e) => { dlg.Close(); RunElevated("--setup"); };
 
             body.Controls.AddRange(new Control[] { details, btnCheck });
-            dlg.Controls.Add(body);
+            dlg.Controls.AddRange(new Control[] { body, btnClose, btnInstall });
             ThemeManager.ApplyForm(dlg);
+            dlg.CancelButton = btnClose;
             ScaleDialog(dlg);
             dlg.ShowDialog(Form.ActiveForm);
         }
@@ -156,7 +154,7 @@ partial class Program
 
     static string T(string en, string ar) { return Ar ? "\u200F" + ar : en; }
 
-    static DialogResult Msg(string text, string title = "HITI Card Printer", MessageBoxButtons buttons = MessageBoxButtons.OK, MessageBoxIcon icon = MessageBoxIcon.None)
+    static DialogResult Msg(string text, string title = "HiTi Card Printer", MessageBoxButtons buttons = MessageBoxButtons.OK, MessageBoxIcon icon = MessageBoxIcon.None)
     {
         bool ask = buttons == MessageBoxButtons.YesNo;
         bool yes = ConfirmRtlDialog(Form.ActiveForm, title, text.Split('\n'),
@@ -180,8 +178,6 @@ partial class Program
         }
         catch { }
     }
-
-
 
     private const string Rlm = "\u200F";
     private const string Lrm = "\u200E";
@@ -497,7 +493,7 @@ partial class Program
                 if (!confirmationPath.StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase) ||
                     !Path.GetFileName(confirmationPath).StartsWith("HitiUpdateReady-", StringComparison.OrdinalIgnoreCase))
                 {
-                    Msg("Invalid update confirmation request.", "HITI Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    Msg("Invalid update confirmation request.", "HiTi Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
                 }
                 _updateConfirmationPath = confirmationPath;
@@ -537,7 +533,7 @@ partial class Program
         }
         catch (Exception ex)
         {
-            MessageBox.Show("Error: " + ex.Message, "HITI Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show("Error: " + ex.Message, "HiTi Card Printer", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         GC.KeepAlive(mutex);
     }
@@ -551,7 +547,7 @@ partial class Program
         using (Form dlg = new Form())
         using (BackgroundWorker worker = new BackgroundWorker())
         {
-            dlg.Text = "HITI Card Printer";
+            dlg.Text = "HiTi Card Printer";
             dlg.ClientSize = new Size(360, 86);
             dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
             dlg.ControlBox = false;
@@ -560,10 +556,10 @@ partial class Program
             dlg.Icon = LoadAppIcon();
 
             dlg.Controls.Add(new Label { Text = message, Location = new Point(16, 14), Size = new Size(328, 24), TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 9.5f) });
-            dlg.Controls.Add(new ProgressBar { Style = ProgressBarStyle.Marquee, Location = new Point(16, 48), Size = new Size(328, 18) });
+            dlg.Controls.Add(new MarqueeBar { Location = new Point(16, 48), Size = new Size(328, 10) });
+
             dlg.HandleCreated += (s, e) => { ApplyRoundedWindow(dlg); ApplyTitleBarTheme(dlg, ThemeManager.Current); };
             ThemeManager.ApplyForm(dlg);
-
             worker.DoWork += (s, e) => work();
             worker.RunWorkerCompleted += (s, e) => { error = e.Error; done = true; dlg.Close(); };
             dlg.Shown += (s, e) => worker.RunWorkerAsync();
@@ -574,33 +570,5 @@ partial class Program
 
         if (error != null) throw new InvalidOperationException(error.Message, error);
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 }
