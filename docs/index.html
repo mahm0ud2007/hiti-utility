@@ -17,7 +17,7 @@ nav b{display:block;font-size:.95rem}nav small{color:var(--muted)}nav div:last-c
 .chip{padding:6px 12px}.chip:hover,.ab:hover,.btn:hover,.tab:hover{transform:translateY(-2px);border-color:var(--blue);box-shadow:0 6px 18px #2563eb2e}
 main{max-width:1060px;margin:auto;padding:0 16px 32px}
 .hero>*{min-width:0}html,body{overflow-x:clip}h1 bdi{white-space:nowrap}.copy .btn{vertical-align:top}.pr b{white-space:nowrap}
-.hero{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:32px;align-items:center;padding:36px 0}
+.hero{position:relative;z-index:4;display:grid;grid-template-columns:minmax(0,1fr);gap:32px;align-items:center;padding:36px 0}
 .hero:before,.hero:after{content:"";position:absolute;z-index:-1;width:300px;height:300px;border-radius:50%;background:var(--blue);filter:blur(100px);opacity:.22;animation:drift 9s ease-in-out infinite alternate}
 .hero:before{top:0;inset-inline-start:-80px}.hero:after{bottom:0;inset-inline-end:-80px;animation-delay:-4s}
 @keyframes drift{to{transform:translate(50px,40px) scale(1.2)}}
