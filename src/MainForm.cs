@@ -146,9 +146,13 @@ partial class Program
 
             _info.Text = !has ? "" : T("Port: ", "المنفذ: ") + "\u200E" + (string.IsNullOrEmpty(p.PortName) ? "N/A" : p.PortName) + "\u200E" +
                 "   |   " + T("Jobs: ", "الأوامر: ") + FormatJobCount(p.JobCount) +
-                "   |   " + T("Spooler: ", "خدمة الطباعة: ") + SpoolerLabel(GetSpoolerStatus()) +
+                (GetSpoolerStatus() == "Stopped" ? "   |   " + T("Print service stopped", "خدمة الطباعة متوقفة") : "") +
                 (p.IsDefault ? "   |   " + T("Default", "الافتراضية") : "");
             _diag.Text = BuildQuickDiagnostic(p);
+            if (has && !broken && p.RibbonRemaining <= LowRibbon)
+                _diag.Text = p.RibbonRemaining == 0
+                    ? T("The ribbon is finished. Replace it.", "الريبون خلص. ركّب ريبون جديد.")
+                    : T("Ribbon about to run out. Cards left: ", "الريبون قرب يخلص. المتبقي: ") + p.RibbonRemaining;
 
             _fixAction = null;
             bool? driver = IsDriverInstalled();
@@ -162,19 +166,13 @@ partial class Program
             _fix.Visible = _fixAction != null;
 
             bool bad = !has || broken || _driverMissing;
-            bool warn = !bad && (HasUnknownDiagnostic(p) || (p.JobCount.HasValue && p.JobCount.Value > 0));
+            bool empty = !bad && p.RibbonRemaining == 0;
+            bool warn = !bad && (HasUnknownDiagnostic(p) || (p.JobCount.HasValue && p.JobCount.Value > 0) || p.RibbonRemaining <= LowRibbon);
             ThemePalette palette = ThemeManager.Palette;
-            _diagRow.BackColor = bad ? palette.DangerFill : warn ? palette.WarningFill : palette.SuccessFill;
+            _diagRow.BackColor = bad || empty ? palette.DangerFill : warn ? palette.WarningFill : palette.SuccessFill;
             _diagRow.BorderColor = bad ? palette.DangerBorder : Color.Empty;
-            _diag.ForeColor = bad ? palette.DangerText : warn ? palette.WarningText : palette.SuccessText;
+            _diag.ForeColor = bad || empty ? palette.DangerText : warn ? palette.WarningText : palette.SuccessText;
             _list.Invalidate();
-        }
-
-        static string SpoolerLabel(string status)
-        {
-            if (status == "Running") return T("Running", "تعمل");
-            if (status == "Stopped") return T("Stopped", "متوقفة");
-            return status;
         }
 
         void Offer(string text, Action action)

@@ -112,16 +112,16 @@ partial class Program
             _tabSetup.IsTab = true;
             tabs.Controls.AddRange(new Control[] { _tabPrinter, _tabSetup });
 
-            _open = Named("Open Settings", "الإعدادات", Button_(ButtonGlyph.Settings, () => { OpenPreferences(Selected); }));
-            _queue = Named("Printing Queue", "قائمة الطباعة", Button_(ButtonGlyph.Queue, () => { if (Selected != null) OpenPrintQueue(Selected.Name); }));
-            _test = Named("Test Page", "صفحة اختبار", Button_(ButtonGlyph.TestPage, () => PrintTestPage(Selected)));
-            _ribbon = Named("Ribbon Status", "حالة الريبون", Button_(ButtonGlyph.Queue, () => ShowRibbonStatus(this, Selected)));
+            _open = Named("Open Settings", "الإعدادات", Button_(ButtonGlyph.Settings, () => { if (!DemoBlocked()) OpenPreferences(Selected); }));
+            _queue = Named("Printing Queue", "قائمة الطباعة", Button_(ButtonGlyph.Queue, () => { if (Selected != null && !DemoBlocked()) OpenPrintQueue(Selected.Name); }));
+            _test = Named("Test Page", "صفحة اختبار", Button_(ButtonGlyph.TestPage, () => { if (!DemoBlocked()) PrintTestPage(Selected); }));
+            _ribbon = Named("Ribbon Status", "حالة الريبون", Button_(ButtonGlyph.Queue, () => { ShowRibbonStatus(this, Selected); Sync(); }));
             _guide = Named("Cleaning Guide", "دليل التنظيف", Button_(ButtonGlyph.Guide, () => { if (Selected != null) ShowCleaningGuide(this, Selected.Name); }));
-            _clean = Named("Run Cleaning", "بدء التنظيف", Button_(ButtonGlyph.Clean, () => RunCleaningTool(this, Selected)));
+            _clean = Named("Run Cleaning", "بدء التنظيف", Button_(ButtonGlyph.Clean, () => { if (!DemoBlocked()) RunCleaningTool(this, Selected); }));
             _cancel = Named("Cancel Jobs", "إلغاء مهام الطباعة", Button_(ButtonGlyph.CancelJobs, CancelJobs));
-            _auto = Named("Auto Fix", "إصلاح تلقائي", Button_(ButtonGlyph.Wrench, RunAutoFix));
+            _auto = Named("Auto Fix", "إصلاح تلقائي", Button_(ButtonGlyph.Wrench, () => { if (!DemoBlocked()) RunAutoFix(); }));
             _spooler = Named("Restart Print Service", "إعادة تشغيل الطباعة", Button_(ButtonGlyph.SpoolerCycle, () => { RestartPrintSpooler(); Reload(); }));
-            _default = Named("Set as Default", "تعيين كافتراضية", Button_(ButtonGlyph.DefaultCheck, () => { SetDefaultPrinter(Selected); Reload(); }));
+            _default = Named("Set as Default", "تعيين كافتراضية", Button_(ButtonGlyph.DefaultCheck, () => { if (!DemoBlocked()) { SetDefaultPrinter(Selected); Reload(); } }));
             _driver = Named("Install Driver", "تثبيت التعريف", Button_(ButtonGlyph.DownloadApp, () => InstallEmbeddedDriver(this)));
             _card = Named("Install CardDésirée", "تثبيت CardDésirée", Button_(ButtonGlyph.DownloadApp, () => InstallEmbeddedCardDesiree(this)));
             _report = Named("Support Report", "تقرير للدعم", Button_(ButtonGlyph.TestPage, () => SaveReport(this)));

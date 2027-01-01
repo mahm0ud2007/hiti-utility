@@ -225,6 +225,9 @@ partial class Program
             }
         }
 
+        ReadRibbonLevels(printers);
+        if (DemoMode) AddDemoPrinters(printers);
+
         printers.Sort((a, b) =>
         {
             if (a.IsOffline != b.IsOffline) return a.IsOffline ? 1 : -1;

@@ -49,6 +49,10 @@ class PrinterInfo
     public int WmiStateCode;
     public uint SpoolStatusCode;
     public bool? UsbActive;
+    public bool IsDemo;          // fake printer shown only with --demo
+    public byte DemoRibbonType;
+    public uint? RibbonRemaining; // null when it has not been read
+    public uint DemoRemaining;
 
     public override string ToString()
     {

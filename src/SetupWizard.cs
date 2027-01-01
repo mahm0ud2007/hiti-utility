@@ -10,6 +10,7 @@ sealed class ProgressStrip : Control
 {
     int _value;
     public bool FromRight;
+    public Color Fill = Color.FromArgb(59, 130, 246);
 
     public ProgressStrip()
     {
@@ -27,7 +28,7 @@ sealed class ProgressStrip : Control
         bool dark = ThemeManager.Current == AppTheme.Dark;
         e.Graphics.Clear(dark ? Color.FromArgb(55, 58, 66) : Color.FromArgb(225, 228, 234));
         int filled = Width * _value / 100;
-        using (var brush = new SolidBrush(Color.FromArgb(59, 130, 246)))
+        using (var brush = new SolidBrush(Fill))
             e.Graphics.FillRectangle(brush, FromRight ? Width - filled : 0, 0, filled, Height);
     }
 }

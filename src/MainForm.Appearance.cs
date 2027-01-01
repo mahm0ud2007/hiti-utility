@@ -33,8 +33,14 @@ partial class Program
                     g.FillRectangle(PrinterBrush(Color.FromArgb(20, palette.Spotlight)), highlight);
                 }
                 Color indicator = item.IsIncompleteDriver ? palette.WarningIndicator : item.IsOffline ? palette.DangerIndicator : palette.SuccessIndicator;
+                // Ribbon level overrides the healthy green: yellow when low, red when finished.
+                bool empty = !item.IsOffline && !item.IsIncompleteDriver && item.RibbonRemaining == 0;
+                bool low = !empty && !item.IsOffline && !item.IsIncompleteDriver && item.RibbonRemaining <= LowRibbon;
+                if (empty) { indicator = palette.DangerIndicator; fill = palette.DangerFill; fg = palette.DangerText; }
+                if (low) { indicator = palette.WarningIndicator; fill = palette.WarningFill; fg = palette.WarningText; }
+                int badgeWidth = empty || low ? S(140) : S(84);
                 g.FillEllipse(PrinterBrush(indicator), e.Bounds.X + S(10), e.Bounds.Y + S(15), S(10), S(10));
-                var badge = new Rectangle(e.Bounds.Right - S(96), e.Bounds.Y + S(9), S(84), S(22));
+                var badge = new Rectangle(e.Bounds.Right - badgeWidth - S(12), e.Bounds.Y + S(9), badgeWidth, S(22));
                 using (GraphicsPath path = CreateRoundedPath(badge, S(11)))
                     g.FillPath(PrinterBrush(fill), path);
                 if (item.IsOffline && ThemeManager.Current == AppTheme.Light)
@@ -44,10 +50,12 @@ partial class Program
                 }
                 const TextFormatFlags middle = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
                 string status = item.IsIncompleteDriver ? T("Incomplete", "ناقص") : item.IsOffline ? T("Offline", "غير متصلة") : T("Online", "متصلة");
+                if (empty) status = T("Ribbon finished", "الريبون خلص");
+                if (low) status = T("Ribbon low: ", "قرب يخلص: ") + item.RibbonRemaining;
                 TextFormatFlags statusFlags = middle | TextFormatFlags.HorizontalCenter;
                 if (Ar) statusFlags |= TextFormatFlags.RightToLeft;
                 TextRenderer.DrawText(g, status, _badge, badge, fg, statusFlags);
-                TextRenderer.DrawText(g, item.ToString(), _bold, new Rectangle(e.Bounds.X + S(28), e.Bounds.Y, e.Bounds.Width - S(134), e.Bounds.Height), palette.Text, middle | TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(g, item.ToString(), _bold, new Rectangle(e.Bounds.X + S(28), e.Bounds.Y, e.Bounds.Width - badgeWidth - S(50), e.Bounds.Height), palette.Text, middle | TextFormatFlags.EndEllipsis);
             }
             finally
             {
@@ -134,9 +142,11 @@ partial class Program
             bool broken = selected == null || selected.IsOffline || selected.IsIncompleteDriver || _driverMissing;
             bool warning = !broken && (HasUnknownDiagnostic(selected) ||
                 (selected.JobCount.HasValue && selected.JobCount.Value > 0));
-            _diagRow.BackColor = broken ? palette.DangerFill : warning ? palette.WarningFill : palette.SuccessFill;
+            bool empty = !broken && selected != null && selected.RibbonRemaining == 0;
+            if (!broken && selected != null && selected.RibbonRemaining <= LowRibbon) warning = true;
+            _diagRow.BackColor = broken || empty ? palette.DangerFill : warning ? palette.WarningFill : palette.SuccessFill;
             _diagRow.BorderColor = broken ? palette.DangerBorder : Color.Empty;
-            _diag.ForeColor = broken ? palette.DangerText : warning ? palette.WarningText : palette.SuccessText;
+            _diag.ForeColor = broken || empty ? palette.DangerText : warning ? palette.WarningText : palette.SuccessText;
             StyleFixButton();
 
             foreach (ModernButton button in _names.Keys) button.ApplyTheme();
